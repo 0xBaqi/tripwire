@@ -1,0 +1,59 @@
+// Public reads from Supabase (anon key, RLS allows select only).
+import type { Asset } from "@tripwire/core";
+
+const URL = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://ltaobtiyijqcmqivkmcm.supabase.co";
+// Publishable key: safe in the browser, RLS limits it to reads.
+const KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "sb_publishable_MOdssRXgNtgn7zkeQklAIA_syf3od4O";
+
+async function get<T>(path: string): Promise<T> {
+  const res = await fetch(`${URL}/rest/v1/${path}`, { headers: { apikey: KEY }, cache: "no-store" });
+  if (!res.ok) throw new Error(`supabase ${res.status}: ${await res.text()}`);
+  return res.json() as Promise<T>;
+}
+
+export interface MarketRow {
+  market_pda: string;
+  name: string;
+  asset: Asset;
+  barrier: number;
+  direction: "down" | "up";
+  open_ts: number;
+  end_ts: number;
+  reference_price: number;
+  sigma: number;
+  initial_price_bps: number;
+  create_sig: string;
+  status: "open" | "touched" | "held" | "resolved_yes" | "resolved_no";
+  touch_price: number | null;
+  touch_ts: number | null;
+  resolve_sig: string | null;
+}
+
+export interface Sample {
+  asset: Asset;
+  ts: number;
+  price: number;
+  conf: number;
+}
+
+/** Markets still live or resolved in the last 3 days (claims stay visible). */
+export function recentMarkets(nowSecs: number): Promise<MarketRow[]> {
+  return get(`markets?select=*&end_ts=gte.${nowSecs - 3 * 86_400}&order=end_ts.desc,barrier.desc`);
+}
+
+export async function latestPrice(asset: Asset): Promise<Sample | null> {
+  const rows = await get<Sample[]>(`price_samples?select=asset,ts,price,conf&asset=eq.${asset}&order=ts.desc&limit=1`);
+  return rows[0] ?? null;
+}
+
+/**
+ * Lowest Pyth sample since `fromTs`. The keeper marks touches every 10 min;
+ * the app checks this itself so it stops selling cover the minute a barrier
+ * is hit, not up to 10 minutes later.
+ */
+export async function lowSince(asset: Asset, fromTs: number): Promise<Sample | null> {
+  const rows = await get<Sample[]>(
+    `price_samples?select=asset,ts,price,conf&asset=eq.${asset}&ts=gte.${fromTs}&order=price.asc&limit=1`,
+  );
+  return rows[0] ?? null;
+}
