@@ -57,10 +57,11 @@ export type Recommendation =
  * it as possible. Longs use downside barriers at or above the liquidation
  * price; shorts use upside barriers at or below it.
  */
-export function recommend(p: Position, rungs: Rung[]): Recommendation {
+export function recommend(p: Position, rungs: Rung[], liqOverride?: number | null): Recommendation {
   let liq: number;
   try {
-    liq = liquidationPrice(p);
+    // An imported position carries its venue's own liquidation price.
+    liq = liqOverride && liqOverride > 0 ? liqOverride : liquidationPrice(p);
   } catch (e) {
     return { kind: "none", liq: null, reason: e instanceof Error ? e.message : String(e) };
   }
@@ -73,4 +74,36 @@ export function recommend(p: Position, rungs: Rung[]): Recommendation {
   if (!beforeLiq.length) return { kind: "too-close", liq, nearest: [...live].sort(bySpot)[0]! };
   const sorted = beforeLiq.sort(bySpot);
   return { kind: "rung", rung: sorted[sorted.length - 1]!, liq };
+}
+
+/**
+ * Most expensive average price we let a cover order reach: twice the pool
+ * price (at least +10 points), never above 95¢ per $1 of payout. Past that,
+ * the order mostly pays for slippage on a thin pool.
+ */
+export function costCap(poolPrice: number): number {
+  return Math.min(0.95, Math.max(poolPrice * 2, poolPrice + 0.1));
+}
+
+/** Largest payout whose average cost stays under the cap (0 if none). */
+export function maxPayout(m: MarketAccount, poolPrice: number, collateral: number): number {
+  const cap = costCap(poolPrice);
+  const ok = (payout: number) => {
+    try {
+      return orderForPayout(m, payout, collateral).avgCost <= cap;
+    } catch {
+      return false;
+    }
+  };
+  if (!ok(1)) return 0;
+  let lo = 1;
+  let hi = 1;
+  while (hi < 1e7 && ok(hi * 2)) hi *= 2;
+  hi *= 2;
+  for (let i = 0; i < 40 && hi - lo > 0.5; i++) {
+    const mid = (lo + hi) / 2;
+    if (ok(mid)) lo = mid;
+    else hi = mid;
+  }
+  return Math.floor(lo);
 }

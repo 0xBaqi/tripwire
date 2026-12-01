@@ -227,3 +227,17 @@ details pre { margin: 8px 0 0; font: 12px/1.5 var(--mono); white-space: pre-wrap
 .tabs button.on { color: var(--text); border-color: var(--accent); }
 .rules { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; color: var(--muted); }
 .rules strong { color: var(--text); }
+
+/* ---- position import ---- */
+.dotp { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #9b7bff; margin-right: 6px; vertical-align: 1px; }
+.importbtn { width: 100%; background: var(--bg); color: var(--text); border: 1px dashed #3a3f48; border-radius: 10px; padding: 10px 12px; font-weight: 600; text-align: left; }
+.importbtn:hover { border-color: #9b7bff; }
+.importbox { border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 8px; background: var(--bg); }
+.importbox input { font-size: 13px; }
+.improw { display: flex; justify-content: space-between; gap: 8px; width: 100%; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px;
+  padding: 9px 10px; font: 13px var(--sans); text-align: left; flex-wrap: wrap; }
+.improw:not(:disabled):hover { border-color: var(--accent); }
+.improw span { font-family: var(--mono); }
+.imported { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 10px; background: #17122a;
+  border: 1px solid #3b2f6b; font-size: 13px; }
+.imported strong { font-family: var(--mono); color: var(--red); }

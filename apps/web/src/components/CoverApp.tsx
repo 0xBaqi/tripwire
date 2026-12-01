@@ -9,7 +9,7 @@ import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { mapAnchorError } from "@pm-amm/sdk";
 import { distancePct, priceVerdict, type Position } from "@tripwire/core";
 import { CLUSTER, accountUrl, txUrl } from "@/lib/cluster";
-import { orderForPayout, recommend } from "@/lib/cover";
+import { costCap, maxPayout, orderForPayout, recommend } from "@/lib/cover";
 import { priceHistory, recentTrades, tradesBy, type Trade } from "@/lib/data";
 import { minOutput } from "@/lib/pm/pm-amm-helpers";
 import { useTrader, type Trader } from "@/lib/useTrader";
@@ -18,6 +18,8 @@ import { ago, short } from "./fmt";
 import { PriceChart } from "./PriceChart";
 import { SiteFooter, SiteHeader } from "./SiteHeader";
 import { WalletChip } from "./WalletChip";
+import { ImportPanel } from "./ImportPanel";
+import type { ImportedPosition } from "@/app/api/import/phoenix/route";
 
 const usd = (n: number, dp = 2) =>
   `${n < 0 ? "−" : ""}$${Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: dp, maximumFractionDigits: dp })}`;
@@ -54,12 +56,13 @@ export function CoverApp() {
   const [entryText, setEntryText] = useState<string | null>(null);
   const [leverage, setLeverage] = useState(10);
   const [collateral, setCollateral] = useState(50);
-  const [coverF, setCoverF] = useState<number>(1);
+  const [coverF, setCoverF] = useState<number | "max">(1);
   const [picked, setPicked] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ kind: "ok" | "err"; text: string; sig?: string } | null>(null);
   const [history, setHistory] = useState<{ ts: number; price: number }[]>([]);
   const [tab, setTab] = useState<"positions" | "activity" | "rules">("positions");
+  const [imported, setImported] = useState<ImportedPosition | null>(null);
 
   const now = Math.floor(Date.now() / 1000);
   // Unlisted markets still show under "Your positions", never in the ladder.
@@ -79,24 +82,54 @@ export function CoverApp() {
 
   const entry = entryText !== null ? Number(entryText) : spot?.price ?? 0;
   const position: Position = { asset: "SOL", side, entryPrice: entry, leverage, collateralUsd: collateral };
-  const rec = useMemo(() => (entry > 0 ? recommend(position, rungs) : null), [entry, side, leverage, collateral, rungs]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rec = useMemo(() => (entry > 0 ? recommend(position, rungs, imported?.liquidation) : null), [entry, side, leverage, collateral, rungs, imported]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const wantDir = side === "long" ? "down" : "up";
   const manual = picked ? listed.find((r) => r.row.market_pda === picked && r.buyable && r.row.direction === wantDir) ?? null : null;
   const chosen: Rung | null = manual ?? (rec?.kind === "rung" ? rec.rung : null);
   const liq = rec?.liq ?? null;
 
+  // Pool depth: past this payout the order mostly buys slippage.
+  const capacity = useMemo(
+    () => (chosen?.account && chosen.poolPrice != null ? maxPayout(chosen.account, chosen.poolPrice, collateral) : null),
+    [chosen, collateral],
+  );
+  const fullTooBig = capacity != null && collateral > capacity;
+  const payout = coverF === "max" ? capacity ?? 0 : collateral * coverF;
+
   const order = useMemo(() => {
-    if (!chosen?.account) return null;
+    if (!chosen?.account || !(payout > 0)) return null;
     try {
-      return orderForPayout(chosen.account, collateral * coverF, collateral);
+      return orderForPayout(chosen.account, payout, collateral);
     } catch {
       return null;
     }
-  }, [chosen, collateral, coverF]);
+  }, [chosen, collateral, payout]);
+  // An imported position bigger than the pool starts on the largest sensible cover.
+  useEffect(() => {
+    if (imported && fullTooBig && coverF === 1) setCoverF("max");
+  }, [imported, fullTooBig, coverF]);
+  const overCap = !!order && chosen?.poolPrice != null && order.avgCost > costCap(chosen.poolPrice);
+  // Liquidation far beyond the barrier: cover pays on a much smaller move.
+  const farLiq = !!chosen && liq != null && spot != null && Math.abs(distancePct(spot.price, liq)) > 2.5 * Math.abs(distancePct(spot.price, chosen.row.barrier));
 
   const canAfford = !!order && !!wallet.balances && wallet.balances.usdc >= order.premium;
   const verdict = chosen?.poolPrice != null && chosen.fairPrice != null ? priceVerdict(chosen.poolPrice, chosen.fairPrice) : null;
+
+  const applyImport = (p: ImportedPosition) => {
+    // Cross-margin venue: the money at risk is the loss between entry and
+    // Phoenix's liquidation price, not a per-position collateral figure.
+    const loss = p.liquidation ? Math.abs(p.liquidation - p.entry) / p.entry * p.notionalUsd : p.marginUsd;
+    setImported(p);
+    setCoverF(1);
+    setSide(p.side);
+    setEntryText(p.entry.toFixed(2));
+    setCollateral(Math.max(1, Math.round(loss)));
+    setLeverage(Math.min(50, Math.max(2, Math.round(p.notionalUsd / Math.max(loss, 1)))));
+    setPicked(null);
+    setNotice(null);
+  };
+  const clearImport = () => setImported(null);
 
   const pick = (r: Rung) => {
     setSide(r.row.direction === "down" ? "long" : "short");
@@ -136,10 +169,10 @@ export function CoverApp() {
             {liq && entry > 0 ? (
               <>
                 Your SOL {side} liquidates at <em>{usd(liq)}</em>.
-                {order && chosen ? (
+                {order && chosen && !overCap ? (
                   <>
                     {" "}
-                    Cover it for <em>{usd(order.premium)}</em>.
+                    Cover {coverF === "max" ? "what this pool can price" : "it"} for <em>{usd(order.premium)}</em>.
                   </>
                 ) : null}
               </>
@@ -186,37 +219,51 @@ export function CoverApp() {
 
           <aside className="ticket card accent" id="ticket">
             <div className="seg big">
-              <button className={side === "long" ? "on" : ""} onClick={() => (setSide("long"), setPicked(null))}>
+              <button className={side === "long" ? "on" : ""} onClick={() => (setSide("long"), setPicked(null), clearImport())}>
                 Cover a long
               </button>
-              <button className={side === "short" ? "on" : ""} onClick={() => (setSide("short"), setPicked(null))}>
+              <button className={side === "short" ? "on" : ""} onClick={() => (setSide("short"), setPicked(null), clearImport())}>
                 Cover a short
               </button>
             </div>
+
+            {imported ? (
+              <div className="imported">
+                <span>
+                  <span className="dotp" /> Phoenix {imported.symbol} {imported.side} · ${Math.round(imported.notionalUsd).toLocaleString()} · liq{" "}
+                  <strong>{usd(imported.liquidation ?? 0)}</strong>
+                </span>
+                <button className="link" onClick={clearImport}>
+                  clear
+                </button>
+              </div>
+            ) : (
+              <ImportPanel defaultWallet={wallet.kind === "wallet" && wallet.publicKey ? wallet.publicKey.toBase58() : null} onPick={applyImport} />
+            )}
 
             <div className="row2">
               <div className="field">
                 <label htmlFor="entry">
                   Entry {spot && entryText === null && <span className="muted">· live</span>}
                   {entryText !== null && (
-                    <button className="link" onClick={() => setEntryText(null)}>
+                    <button className="link" onClick={() => (setEntryText(null), clearImport())}>
                       · use spot
                     </button>
                   )}
                 </label>
-                <input id="entry" inputMode="decimal" value={entryText ?? (spot ? spot.price.toFixed(2) : "")} onChange={(e) => setEntryText(e.target.value)} />
+                <input id="entry" inputMode="decimal" value={entryText ?? (spot ? spot.price.toFixed(2) : "")} onChange={(e) => (setEntryText(e.target.value), clearImport())} />
               </div>
               <div className="field">
-                <label htmlFor="col">Collateral (USD)</label>
+                <label htmlFor="col">{imported ? "At risk (USD)" : "Collateral (USD)"}</label>
                 <input id="col" inputMode="decimal" value={collateral} onChange={(e) => setCollateral(Math.max(0, Number(e.target.value) || 0))} />
               </div>
             </div>
             <div className="field">
               <label htmlFor="lev">
                 Leverage <strong>{leverage}×</strong>
-                {liq && <span className="muted"> · liquidates at {usd(liq)}</span>}
+                {liq && <span className="muted"> · liquidates at {usd(liq)}{imported ? " (Phoenix)" : ""}</span>}
               </label>
-              <input id="lev" type="range" min={2} max={50} value={leverage} onChange={(e) => setLeverage(Number(e.target.value))} />
+              <input id="lev" type="range" min={2} max={50} value={leverage} onChange={(e) => (setLeverage(Number(e.target.value)), clearImport())} />
             </div>
 
             <hr />
@@ -248,8 +295,25 @@ export function CoverApp() {
                         {c.label} · {usd(collateral * c.f, 0)}
                       </button>
                     ))}
+                    {fullTooBig && capacity! > 0 && (
+                      <button className={coverF === "max" ? "on" : ""} onClick={() => setCoverF("max")}>
+                        Max · {usd(capacity!, 0)}
+                      </button>
+                    )}
                   </div>
                 </div>
+                {fullTooBig && (
+                  <p className="warn sm">
+                    This pool is too thin for {coverF === "max" ? "full" : "this much"} cover. Up to {usd(capacity ?? 0, 0)} of payout prices sensibly; past
+                    that you'd mostly pay for slippage.
+                  </p>
+                )}
+                {farLiq && (
+                  <p className="muted sm">
+                    Your liquidation ({usd(liq!)}) is far beyond this barrier. Cover pays on a {Math.abs(distancePct(spot!.price, chosen.row.barrier)).toFixed(0)}%
+                    move, well before you'd be liquidated.
+                  </p>
+                )}
 
                 <dl className="lines">
                   <div>
@@ -282,11 +346,13 @@ export function CoverApp() {
                   </div>
                 </div>
 
-                <button className="cta" disabled={busy || wallet.status !== "ready" || !canAfford} onClick={buy}>
+                <button className="cta" disabled={busy || wallet.status !== "ready" || !canAfford || overCap} onClick={buy}>
                   {busy
                     ? "Buying cover…"
                     : wallet.status !== "ready"
                       ? "Setting up wallet…"
+                      : overCap
+                      ? "Too large for this pool"
                       : !canAfford
                         ? `Not enough ${CLUSTER.usdcSymbol}`
                         : `Buy cover · ${usd(order.premium)}`}
@@ -306,7 +372,11 @@ export function CoverApp() {
                 )}
               </p>
             )}
-            <p className="fine">Estimated liquidation: isolated margin, 1% maintenance, fees and funding ignored.</p>
+            <p className="fine">
+              {imported
+                ? "Liquidation price from Phoenix. At risk = loss between entry and liquidation on this position."
+                : "Estimated liquidation: isolated margin, 1% maintenance, fees and funding ignored."}
+            </p>
           </aside>
         </section>
 
