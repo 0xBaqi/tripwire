@@ -65,7 +65,7 @@ export function recommend(p: Position, rungs: Rung[]): Recommendation {
     return { kind: "none", liq: null, reason: e instanceof Error ? e.message : String(e) };
   }
   const dir = p.side === "long" ? "down" : "up";
-  const live = rungs.filter((r) => r.buyable && r.row.direction === dir);
+  const live = rungs.filter((r) => r.buyable && r.row.listed !== false && r.row.direction === dir);
   if (!live.length) return { kind: "none", liq, reason: `No open ${p.side === "long" ? "downside" : "upside"} cover markets right now.` };
   const beforeLiq = live.filter((r) => (dir === "down" ? r.row.barrier >= liq : r.row.barrier <= liq));
   // Nearest to spot first, so the last one is the closest to liquidation.

@@ -17,11 +17,12 @@ const INTERNAL = new Set([
   "HJBsdbcqeEmv5vxcjU4SWJf5EpQCvxwVfkqEHQj3xthe", // gas sponsor
   "E1dP7SoeQ2sCSaUbUyFSjmD5WQn1LrnabaDQtLJWbc4X", // end-to-end test burner, 1 Dec
   "DJMzc3nnV1eELWXRK1ZUzhUtEASuizaJe8FRMgGry76u", // founder's test wallet
+  "CCRbJ5hneA2L66Z6yDkYFajRWmBEtfAqwbcUS6rD4bq8", // founder's play wallet
+  "5gyTFJ79tzSqcRwvigh31jaDSEu1uv3YDie5JPDimLgE", // founder's phone play wallet
   ...(process.env.INTERNAL_WALLETS ?? "").split(",").map((s) => s.trim()).filter(Boolean),
 ]);
 
-// Small batches with backoff: free RPC plans rate-limit batched calls.
-const BATCH = 5;
+// Backoff for rate-limited RPC plans.
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export async function withRetry<T>(fn: () => Promise<T>, tries = 5): Promise<T> {
   for (let i = 0; ; i++) {
@@ -105,12 +106,12 @@ async function main() {
       .map((s) => s.signature);
 
     const rows: TradeRow[] = [];
-    for (let i = 0; i < sigs.length; i += BATCH) {
-      const txs = await withRetry(() => conn.getParsedTransactions(sigs.slice(i, i + BATCH), { maxSupportedTransactionVersion: 0, commitment: "confirmed" }));
-      for (const tx of txs) {
-        const t = tx && parseTrade(tx, meta, internal);
-        if (t) rows.push(t);
-      }
+    // One transaction per call: batched JSON-RPC is often refused on free plans.
+    for (const sig of sigs) {
+      const tx = await withRetry(() => conn.getParsedTransaction(sig, { maxSupportedTransactionVersion: 0, commitment: "confirmed" }));
+      const t = tx && parseTrade(tx, meta, internal);
+      if (t) rows.push(t);
+      await sleep(150);
     }
     if (rows.length) await insertTrades(rows);
     total += rows.length;

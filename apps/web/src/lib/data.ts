@@ -27,6 +27,7 @@ export interface MarketRow {
   touch_price: number | null;
   touch_ts: number | null;
   resolve_sig: string | null;
+  listed: boolean;
 }
 
 export interface Sample {

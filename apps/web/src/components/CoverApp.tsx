@@ -93,7 +93,8 @@ export function CoverApp() {
   }, [wallet, chosen, order, refresh]);
 
   const spotAge = spot ? Math.floor(Date.now() / 1000) - spot.ts : null;
-  const liveRungs = rungs.filter((r) => r.row.end_ts > Date.now() / 1000);
+  // Unlisted markets still show under "Your positions", never in the ladders.
+  const liveRungs = rungs.filter((r) => r.row.end_ts > Date.now() / 1000 && r.row.listed !== false);
   const verdict = chosen?.poolPrice != null && chosen.fairPrice != null ? priceVerdict(chosen.poolPrice, chosen.fairPrice) : null;
 
   return (

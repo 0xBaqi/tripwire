@@ -88,7 +88,10 @@ export function EvidenceView() {
                     Will {m.asset} touch <strong>{usd(m.barrier)}</strong> ({m.direction === "down" ? "below" : "above"}) by{" "}
                     {new Date(m.end_ts * 1000).toUTCString().slice(5, 22)} UTC?
                   </div>
-                  <span className={`pill ${st.cls}`}>{st.label}</span>
+                  <span>
+                    {m.listed === false && <span className="muted fine">duplicate, not offered in the app · </span>}
+                    <span className={`pill ${st.cls}`}>{st.label}</span>
+                  </span>
                 </div>
                 <dl className="evgrid">
                   <div>

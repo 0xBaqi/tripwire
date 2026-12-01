@@ -73,7 +73,10 @@ async function main() {
 
     for (const rung of buildLadder(asset, ref.price, now, endTs, rungs)) {
       const name = encodeMarketName(rung);
-      if (existing.some((m) => m.name === name)) { console.log(`skip ${name} (exists)`); continue; }
+      // One ladder per side per expiry. Barriers are rounded from the live
+      // price, so a rerun later in the day would otherwise produce new names
+      // and a duplicate ladder.
+      if (existing.some((m) => m.direction === rung.direction)) { console.log(`skip ${name} (${rung.direction} ladder exists for this expiry)`); continue; }
 
       if (!(await ensureSeed(conn, keypair.publicKey, mint, deposit, tried))) {
         console.error(`stopping: not enough mUSDC to seed ${name}; rerun in an hour`);

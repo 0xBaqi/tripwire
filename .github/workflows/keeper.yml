@@ -49,4 +49,5 @@ jobs:
             pnpm fund-sponsor
           fi
           pnpm resolve
-          pnpm index-trades
+          # Stats indexing must never block resolution.
+          pnpm index-trades || echo "::warning::index-trades failed"
