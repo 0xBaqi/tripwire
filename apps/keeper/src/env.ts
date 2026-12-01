@@ -13,11 +13,19 @@ export function need(name: string): string {
   return v;
 }
 
+/** Accepts base58 or the solana-keygen JSON array ("[12,34,...]"). */
+export function decodeSecret(raw: string): Uint8Array {
+  const v = raw.trim();
+  const bytes = v.startsWith("[") ? Uint8Array.from(JSON.parse(v) as number[]) : bs58.decode(v);
+  if (bytes.length !== 64) throw new Error(`KEEPER_SECRET_KEY must be 64 bytes, got ${bytes.length}`);
+  return bytes;
+}
+
 export async function devnetClient() {
   const conn = new Connection(need("DEVNET_RPC_URL"), "confirmed");
   const genesis = await conn.getGenesisHash();
   if (genesis !== DEVNET_GENESIS) throw new Error(`refusing to sign: RPC genesis ${genesis} is not devnet`);
-  const keypair = Keypair.fromSecretKey(bs58.decode(need("KEEPER_SECRET_KEY")));
+  const keypair = Keypair.fromSecretKey(decodeSecret(need("KEEPER_SECRET_KEY")));
   const provider = new AnchorProvider(conn, new Wallet(keypair), { commitment: "confirmed" });
   const client = PmAmmClient.fromProvider(provider, new PublicKey(need("PMAMM_PROGRAM_ID")), new PublicKey(need("PMAMM_COLLATERAL_MINT")));
   return { conn, keypair, client };
