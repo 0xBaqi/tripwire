@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       task:
-        description: "resolve | create-ladder"
+        description: "resolve | create-ladder | fund-sponsor"
         default: resolve
 
 concurrency:
@@ -28,6 +28,8 @@ jobs:
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       KEEPER_SECRET_KEY: ${{ secrets.KEEPER_SECRET_KEY }}
       ASSETS: ${{ vars.LADDER_ASSETS || 'SOL' }}
+      # Web app gas drip wallet (apps/web/src/app/api/gas). Public key only.
+      SPONSOR_PUBKEY: HJBsdbcqeEmv5vxcjU4SWJf5EpQCvxwVfkqEHQj3xthe
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -41,5 +43,8 @@ jobs:
         run: |
           if [ "${{ github.event.schedule }}" = "10 16 * * *" ] || [ "${{ inputs.task }}" = "create-ladder" ]; then
             pnpm create-ladder
+          fi
+          if [ "${{ inputs.task }}" = "fund-sponsor" ]; then
+            pnpm fund-sponsor
           fi
           pnpm resolve

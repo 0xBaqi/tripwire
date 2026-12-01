@@ -9,6 +9,7 @@ import { orderForPayout, recommend } from "@/lib/cover";
 import { minOutput } from "@/lib/pm/pm-amm-helpers";
 import { useBurnerWallet } from "@/lib/pm/useBurnerWallet";
 import { useTripwire, type Rung } from "@/lib/useTripwire";
+import { Logo, TripLine } from "./Logo";
 
 const usd = (n: number, dp = 2) =>
   `${n < 0 ? "−" : ""}$${Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: dp, maximumFractionDigits: dp })}`;
@@ -91,32 +92,40 @@ export function CoverApp() {
   const verdict = chosen?.poolPrice != null && chosen.fairPrice != null ? priceVerdict(chosen.poolPrice, chosen.fairPrice) : null;
 
   return (
-    <main className="wrap">
-      <header className="top">
+    <div className="page">
+      <header className="top wrap">
         <div className="brand">
-          <span className="logo" aria-hidden>⌁</span> Tripwire
+          <Logo size={30} /> Tripwire
           {CLUSTER.name === "devnet" && <span className="badge">devnet · test money</span>}
         </div>
         <WalletChip wallet={wallet} />
       </header>
 
-      <section className="hero">
-        <p className="eyebrow">Liquidation cover for Solana perps</p>
-        <h1>
-          {liq && entry > 0 ? (
-            <>
-              Your SOL long liquidates at <em>{usd(liq)}</em>.
-              {order && chosen ? <> Cover it for <em>{usd(order.premium)}</em>.</> : null}
-            </>
-          ) : (
-            <>Set a tripwire at your liquidation price.</>
-          )}
-        </h1>
-        <p className="sub">
-          If Pyth's SOL price touches the barrier before expiry, each YES share pays $1. If it doesn't, you lose only the premium.
-        </p>
+      <section className="heroband">
+        <div className="wrap hero">
+          <p className="eyebrow">Liquidation cover for Solana perps</p>
+          <h1>
+            {liq && entry > 0 ? (
+              <>
+                Your SOL long liquidates at <em>{usd(liq)}</em>.
+                {order && chosen ? <> Cover it for <em>{usd(order.premium)}</em>.</> : null}
+              </>
+            ) : (
+              <>Set a tripwire at your liquidation price.</>
+            )}
+          </h1>
+          <p className="sub">
+            If Pyth's SOL price touches the barrier before expiry, each YES share pays $1. If it doesn't, you lose only the premium.
+          </p>
+        </div>
+        <div className="tripwrap" aria-hidden>
+          <TripLine />
+          <span className="tripdot" />
+          <span className="triplabel">touched → paid</span>
+        </div>
       </section>
 
+      <main className="wrap stack">
       <section className="grid">
         <div className="card">
           <h2>Your position</h2>
@@ -336,14 +345,48 @@ export function CoverApp() {
 
       <MyCover wallet={wallet} rungs={rungs} onChange={refresh} />
 
-      <footer className="foot">
-        Markets on{" "}
-        <a href="https://predict-pm-amm.dev" target="_blank" rel="noreferrer">
-          PREDICT's pm-AMM
-        </a>{" "}
-        · prices from Pyth (read on-chain every minute) · resolved by the Tripwire keeper with published evidence.
+      <section className="how">
+        <div className="step">
+          <span className="num">01</span>
+          <h3>Enter your position</h3>
+          <p>Entry, leverage and collateral. Tripwire estimates your liquidation price and what you'd lose.</p>
+        </div>
+        <div className="step">
+          <span className="num">02</span>
+          <h3>Buy cover in one tap</h3>
+          <p>You buy YES on the nearest barrier above your liquidation price. Your cost is fixed up front, and both outcomes are shown before you sign.</p>
+        </div>
+        <div className="step">
+          <span className="num">03</span>
+          <h3>Settled by Pyth</h3>
+          <p>Pyth's on-chain SOL price is read every minute. A touch closes the market to new cover, and it pays at expiry.</p>
+        </div>
+      </section>
+
+      <section className="card honest">
+        <h2>What to know</h2>
+        <ul>
+          <li><strong>Pays at expiry, not instantly.</strong> pm-AMM markets resolve after they end, so a morning touch pays at 16:00 UTC.</li>
+          <li><strong>Doesn't stop liquidation.</strong> It pays you when liquidation-level prices happen.</li>
+          <li><strong>Trusted resolver.</strong> On pm-AMM the market creator resolves; Tripwire's keeper does, and publishes the evidence for every decision.</li>
+          <li><strong>One-minute samples.</strong> A wick that lives between two samples can be missed; an exchange cross-check holds the market instead of settling it.</li>
+        </ul>
+      </section>
+      </main>
+
+      <footer className="foot wrap">
+        <span>
+          Markets on{" "}
+          <a href="https://predict-pm-amm.dev" target="_blank" rel="noreferrer">
+            PREDICT's pm-AMM
+          </a>{" "}
+          · prices from Pyth · built on Solana
+        </span>
+        <a href="https://github.com/0xBaqi/tripwire" target="_blank" rel="noreferrer">
+          GitHub ↗
+        </a>
       </footer>
-    </main>
+    </div>
   );
 }
 

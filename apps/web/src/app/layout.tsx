@@ -2,6 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://tripwire-psi-one.vercel.app"),
+  openGraph: { images: ["/og.png"], title: "Tripwire", description: "Liquidation cover for Solana perps." },
+  twitter: { card: "summary_large_image", images: ["/og.png"] },
   title: "Tripwire · liquidation cover for Solana perps",
   description: "Set a tripwire at your liquidation price. If SOL touches it before expiry, your cover pays out. Built on PREDICT's pm-AMM, settled by Pyth.",
 };

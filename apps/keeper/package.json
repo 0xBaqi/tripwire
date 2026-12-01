@@ -6,6 +6,7 @@
   "scripts": {
     "create-ladder": "tsx src/create-ladder.ts",
     "resolve": "tsx src/resolve.ts",
+    "fund-sponsor": "tsx src/fund-sponsor.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

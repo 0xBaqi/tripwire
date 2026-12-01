@@ -129,10 +129,34 @@ export const LOW = { sol: 0.003, usdc: 10 };
 
 /** Fund the wallet if it is low on SOL or mUSDC. */
 export async function ensureFunded(connection: Connection, owner: PublicKey) {
-  const before = await getBalances(connection, owner);
-  if (before.sol >= LOW.sol && before.usdc >= LOW.usdc) return { balances: before, fund: null };
-  const fund = await fundBurner(connection, owner);
-  return { balances: fund.funded ? await getBalances(connection, owner) : before, fund };
+  let balances = await getBalances(connection, owner);
+  let fund: FundResult | null = null;
+  if (balances.usdc < LOW.usdc) {
+    fund = await fundBurner(connection, owner);
+    if (fund.funded) balances = await getBalances(connection, owner);
+  }
+  // Tripwire change: PREDICT's faucet skips SOL when its reserve is low, so
+  // top up fees from Tripwire's own devnet gas drip (app/api/gas).
+  if (balances.sol < LOW.sol && balances.usdc > 0) {
+    const gas = await requestGas(owner);
+    if (gas.ok) balances = await getBalances(connection, owner);
+    else if (!fund || fund.funded) fund = { funded: false, reason: gas.reason };
+  }
+  return { balances, fund };
+}
+
+async function requestGas(owner: PublicKey): Promise<{ ok: true } | { ok: false; reason: string }> {
+  try {
+    const res = await fetch("/api/gas", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ wallet: owner.toBase58() }),
+    });
+    const body = (await res.json()) as { error?: string };
+    return res.ok ? { ok: true } : { ok: false, reason: body.error ?? `gas ${res.status}` };
+  } catch (e) {
+    return { ok: false, reason: `gas drip unreachable (${e instanceof Error ? e.message : String(e)})` };
+  }
 }
 
 // ---- signing client -------------------------------------------------------
