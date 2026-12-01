@@ -1,0 +1,13 @@
+{
+  "name": "tripwire",
+  "private": true,
+  "description": "Liquidation cover for Solana perps, built on PREDICT's pm-AMM and settled by Pyth.",
+  "license": "MIT",
+  "packageManager": "pnpm@9.15.0",
+  "scripts": {
+    "build": "pnpm -r build",
+    "test": "pnpm -r test",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -r typecheck"
+  }
+}
