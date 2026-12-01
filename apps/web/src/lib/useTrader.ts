@@ -3,7 +3,8 @@
 // otherwise the devnet burner (play money, no install).
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AnchorProvider } from "@anchor-lang/core";
-import { useAnchorWallet, useWallet } from "@solana/wallet-adapter-react";
+import { useAnchorWallet, useWallet, type AnchorWallet } from "@solana/wallet-adapter-react";
+import { Transaction, VersionedTransaction } from "@solana/web3.js";
 import { PmAmmClient } from "@pm-amm/sdk";
 import { CLUSTER } from "./cluster";
 import { type Balances, ensureFunded, getBalances } from "./pm/burner";
@@ -26,7 +27,7 @@ export function useTrader() {
 
   const client = useMemo(() => {
     if (!anchorWallet) return null;
-    const provider = new AnchorProvider(connection, anchorWallet, { commitment: "confirmed" });
+    const provider = new AnchorProvider(connection, checkedWallet(anchorWallet), { commitment: "confirmed" });
     return PmAmmClient.fromProvider(provider, CLUSTER.programId, CLUSTER.usdcMint);
   }, [anchorWallet, connection]);
 
@@ -78,3 +79,38 @@ export function useTrader() {
 }
 
 export type Trader = ReturnType<typeof useTrader>;
+
+/**
+ * Some wallets hand a transaction back without signing it (the active
+ * account differs from the connected one, or the wallet is set to another
+ * network). Catch that here with an error the user can act on, instead of
+ * web3.js's "Missing signature for public key".
+ */
+function checkedWallet(w: AnchorWallet): AnchorWallet {
+  const me = w.publicKey;
+  const short = `${me.toBase58().slice(0, 4)}…${me.toBase58().slice(-4)}`;
+  const signed = (tx: Transaction | VersionedTransaction) => {
+    if (tx instanceof VersionedTransaction) {
+      const i = tx.message.staticAccountKeys.findIndex((k) => k.equals(me));
+      return i >= 0 && tx.signatures[i]!.some((b) => b !== 0);
+    }
+    return tx.signatures.some((s) => s.publicKey.equals(me) && s.signature !== null);
+  };
+  const fail = () =>
+    new Error(
+      `Your wallet returned the transaction unsigned. In the wallet app, switch to the account ${short} and set the network to Devnet, then try again.`,
+    );
+  return {
+    publicKey: me,
+    async signTransaction<T extends Transaction | VersionedTransaction>(tx: T): Promise<T> {
+      const out = await w.signTransaction(tx);
+      if (!signed(out)) throw fail();
+      return out;
+    },
+    async signAllTransactions<T extends Transaction | VersionedTransaction>(txs: T[]): Promise<T[]> {
+      const out = await w.signAllTransactions(txs);
+      if (!out.every(signed)) throw fail();
+      return out;
+    },
+  };
+}
