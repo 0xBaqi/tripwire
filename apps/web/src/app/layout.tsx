@@ -3,7 +3,7 @@ import "./globals.css";
 import { Providers } from "@/components/Providers";
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://tripwire-psi-one.vercel.app"),
+  metadataBase: new URL("https://tripwire.baronal.xyz"),
   openGraph: { images: ["/og.png"], title: "Tripwire", description: "Liquidation cover for Solana perps." },
   twitter: { card: "summary_large_image", images: ["/og.png"] },
   title: "Tripwire · liquidation cover for Solana perps",
