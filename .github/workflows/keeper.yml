@@ -6,6 +6,7 @@ on:
   schedule:
     - cron: "*/10 * * * *"   # mark touches, resolve expired markets
     - cron: "10 16 * * *"    # create the next daily ladder after 16:00 UTC expiry
+    - cron: "15 17,18 * * *" # fill rungs skipped for lack of mUSDC (faucet: 1,000/hour)
   workflow_dispatch:
     inputs:
       task:
@@ -47,7 +48,7 @@ jobs:
           fi
           # Resolve first: it reclaims yesterday's LP seed, which funds today's ladder.
           pnpm resolve
-          if [ "${{ github.event.schedule }}" = "10 16 * * *" ] || [ "${{ inputs.task }}" = "create-ladder" ]; then
+          if [ "${{ github.event.schedule }}" = "10 16 * * *" ] || [ "${{ github.event.schedule }}" = "15 17,18 * * *" ] || [ "${{ inputs.task }}" = "create-ladder" ]; then
             pnpm create-ladder
           fi
           # Stats indexing must never block resolution.

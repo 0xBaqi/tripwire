@@ -32,6 +32,7 @@ export interface MarketRow {
   evidence?: unknown;
   resolve_sig?: string | null;
   resolved_at?: string | null;
+  listed?: boolean;
 }
 
 /** All samples for an asset in [from, to], paginated past PostgREST's row cap. */

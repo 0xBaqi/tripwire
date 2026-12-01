@@ -25,6 +25,8 @@ const usd = (n: number, dp = 2) =>
   `${n < 0 ? "−" : ""}$${Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: dp, maximumFractionDigits: dp })}`;
 const pct = (p: number) => `${(p * 100).toFixed(p < 0.1 ? 1 : 0)}%`;
 const cents = (p: number) => `${Math.max(1, Math.round(p * 100))}¢`;
+const SITE = "https://tripwire.baronal.xyz";
+const tweet = (text: string) => `https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(SITE)}`;
 const signedPct = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n).toFixed(1)}%`;
 
 function timeLeft(endTs: number) {
@@ -59,7 +61,7 @@ export function CoverApp() {
   const [coverF, setCoverF] = useState<number | "max">(1);
   const [picked, setPicked] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<{ kind: "ok" | "err"; text: string; sig?: string } | null>(null);
+  const [notice, setNotice] = useState<{ kind: "ok" | "err"; text: string; sig?: string; share?: string } | null>(null);
   const [history, setHistory] = useState<{ ts: number; price: number }[]>([]);
   const [tab, setTab] = useState<"positions" | "activity" | "rules">("positions");
   const [imported, setImported] = useState<ImportedPosition | null>(null);
@@ -144,7 +146,14 @@ export function CoverApp() {
     setNotice(null);
     try {
       const sig = await wallet.client.send.swap(new PublicKey(chosen.row.market_pda), "usdcToYes", order.amountIn, minOutput(order.quote, 100));
-      setNotice({ kind: "ok", text: `Covered: ${order.shares.toFixed(2)} YES for ${usd(order.premium)}.`, sig });
+      setNotice({
+        kind: "ok",
+        text: `Covered: ${order.shares.toFixed(2)} YES for ${usd(order.premium)}.`,
+        sig,
+        share: tweet(
+          `Covered my SOL ${side}'s liquidation on Tripwire: ${usd(order.premium)} buys ${usd(order.shares, 0)} if SOL touches ${usd(chosen.row.barrier)} before ${new Date(chosen.row.end_ts * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}. Settled by Pyth, on PREDICT's pm-AMM.`,
+        ),
+      });
       setTab("positions");
       await Promise.all([wallet.refresh(), refresh()]);
     } catch (e) {
@@ -370,6 +379,14 @@ export function CoverApp() {
                     View transaction ↗
                   </a>
                 )}
+                {notice.share && (
+                  <>
+                    {" · "}
+                    <a href={notice.share} target="_blank" rel="noreferrer">
+                      Share on X ↗
+                    </a>
+                  </>
+                )}
               </p>
             )}
             <p className="fine">
@@ -417,6 +434,14 @@ export function CoverApp() {
   );
 }
 
+function oddsText(rungs: Rung[]): string {
+  const day = new Date(Math.min(...rungs.map((r) => r.row.end_ts)) * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  const line = (r: Rung) => `${r.row.direction === "down" ? "≤" : "≥"} ${usd(r.row.barrier)}: ${r.poolPrice != null ? pct(r.poolPrice) : "—"}`;
+  const up = rungs.filter((r) => r.row.direction === "up").sort((a, b) => a.row.barrier - b.row.barrier);
+  const down = rungs.filter((r) => r.row.direction === "down").sort((a, b) => b.row.barrier - a.row.barrier);
+  return [`SOL crash & pump odds by ${day}, 16:00 UTC (live pm-AMM markets):`, ...up.slice(0, 2).map(line), ...down.slice(0, 2).map(line), "", "Cover your liquidation:"].join("\n");
+}
+
 /** Kalshi-style ladder: pump barriers above, the live price, crash barriers below. */
 function Ladder(props: { rungs: Rung[]; spot: number | null; liq: number | null; side: Side; chosen: string | null; onPick: (r: Rung) => void; loaded: boolean }) {
   const { rungs, spot, liq, side, chosen, onPick, loaded } = props;
@@ -451,7 +476,14 @@ function Ladder(props: { rungs: Rung[]; spot: number | null; liq: number | null;
     <div className="card laddercard">
       <div className="cardhead">
         <h2>Cover ladder</h2>
-        <span className="muted">Chance SOL touches each barrier before expiry.</span>
+        <span className="muted">
+          Chance SOL touches each barrier before expiry.{" "}
+          {rungs.length > 0 && (
+            <a href={tweet(oddsText(rungs))} target="_blank" rel="noreferrer">
+              Share odds ↗
+            </a>
+          )}
+        </span>
       </div>
       {loaded && !rungs.length && <p className="muted">No live markets yet. The next ladder opens after 16:00 UTC.</p>}
       {!!rungs.length && (

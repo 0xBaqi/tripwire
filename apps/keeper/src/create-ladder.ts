@@ -1,7 +1,7 @@
 // Create today's cover ladder for each asset. Idempotent: skips rungs that
 // already exist for the same asset, barrier and expiry.
 //
-//   ASSETS=SOL RUNGS=-5,-10,-15,5,10,15 DEPOSIT_USDC=300 pnpm create-ladder
+//   ASSETS=SOL RUNGS=-5,-10,-15,5,10,15 DEPOSITS=5:500,10:250,15:100 pnpm create-ladder
 //
 // Negative rungs cover longs (touch below), positive rungs cover shorts.
 import { buildLadder, encodeMarketName, realizedVol, touchProbability, type Asset } from "@tripwire/core";
@@ -55,10 +55,18 @@ async function ensureSeed(conn: Connection, owner: PublicKey, mint: PublicKey, d
   return (await usdcBalance(conn, owner, mint)) >= deposit;
 }
 
+/** "5:500,10:250" -> deposit by |rung %|, falling back to `fallback`. */
+function depositSchedule(spec: string, fallback: number) {
+  const table = new Map(spec.split(",").map((kv) => kv.split(":").map(Number) as [number, number]));
+  return (pct: number) => table.get(Math.abs(pct)) ?? fallback;
+}
+
 async function main() {
   const assets = (process.env.ASSETS ?? "SOL").split(",") as Asset[];
-  const rungs = (process.env.RUNGS ?? "-5,-10,-15,5,10,15").split(",").map(Number);
-  const deposit = Number(process.env.DEPOSIT_USDC ?? "300");
+  // Nearest barriers first: that's where cover demand is, so they get the
+  // deepest pools and are created first if mUSDC runs short.
+  const rungs = (process.env.RUNGS ?? "-5,-10,-15,5,10,15").split(",").map(Number).sort((a, b) => Math.abs(a) - Math.abs(b));
+  const deposits = depositSchedule(process.env.DEPOSITS ?? "5:500,10:250,15:100", Number(process.env.DEPOSIT_USDC ?? "150"));
   const { client, conn, keypair } = await devnetClient();
   const mint = client.collateralMint;
   const tried = { faucet: false };
@@ -71,15 +79,20 @@ async function main() {
     const { sigma, source } = await sigmaFor(asset, now);
     const existing = await marketsWhere(`asset=eq.${asset}&end_ts=eq.${endTs}`);
 
-    for (const rung of buildLadder(asset, ref.price, now, endTs, rungs)) {
+    for (const pct of rungs) {
+      // Match on the rung's percentage from the price it opened at, not the
+      // name: barriers are rounded from the live price, so a rerun after the
+      // price moved would otherwise build a duplicate ladder.
+      if (existing.some((m) => m.listed !== false && Math.round((m.barrier / m.reference_price - 1) * 100) === pct)) {
+        console.log(`skip ${asset} ${pct}% (exists for this expiry)`);
+        continue;
+      }
+      const rung = buildLadder(asset, ref.price, now, endTs, [pct])[0]!;
       const name = encodeMarketName(rung);
-      // One ladder per side per expiry. Barriers are rounded from the live
-      // price, so a rerun later in the day would otherwise produce new names
-      // and a duplicate ladder.
-      if (existing.some((m) => m.direction === rung.direction)) { console.log(`skip ${name} (${rung.direction} ladder exists for this expiry)`); continue; }
+      const deposit = deposits(pct);
 
       if (!(await ensureSeed(conn, keypair.publicKey, mint, deposit, tried))) {
-        console.error(`stopping: not enough mUSDC to seed ${name}; rerun in an hour`);
+        console.error(`stopping: not enough mUSDC to seed ${name}; the next fill run retries`);
         return;
       }
 
