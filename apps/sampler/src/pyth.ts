@@ -7,11 +7,18 @@
 export const PYTH_PUSH_ORACLE = "pythWSnswVUd12oZpeFP8e9CVaEqJg25g1Vtc2biRsT";
 export const PYTH_RECEIVER = "rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ";
 
-/** Shard-0 sponsored accounts, derived from feed IDs (see apps/keeper/src/derive-feeds.ts). */
+/**
+ * Sponsored accounts per feed, by shard (see apps/keeper/src/derive-feeds.ts).
+ * Shards are written by different pushers and any of them can stall (ETH
+ * shard 0 went quiet in Nov 2026 while shard 7 kept updating), so every tick
+ * reads all listed shards and keeps the newest fully verified update. Every
+ * shard is written through the Receiver with full Wormhole verification, so
+ * trust is the same whichever shard wins.
+ */
 export const FEEDS = {
-  SOL: { account: "7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE", feedId: "ef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d" },
-  BTC: { account: "4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo", feedId: "e62df6c8b4a85fe1a67db44dc12de5db330f7ac66b72dc658afedf0f4a415b43" },
-  ETH: { account: "42amVS4KgzR9rA28tkVYqVXjq9Qa8dcZQMbH5EYFX6XC", feedId: "ff61491a931112ddf1bd8147cd1b641375f79f5825126d665480874634fd0ace" },
+  SOL: { feedId: "ef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d", accounts: ["7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE", "ES2Q48KYND5GKYynzJT8RUm3kzwru1stmHnPNyrdhASn"] },
+  BTC: { feedId: "e62df6c8b4a85fe1a67db44dc12de5db330f7ac66b72dc658afedf0f4a415b43", accounts: ["4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo", "GJ2bfPSgXcEBWMfuFXicboWqWf75Xy4dESX36ojBciNV"] },
+  ETH: { feedId: "ff61491a931112ddf1bd8147cd1b641375f79f5825126d665480874634fd0ace", accounts: ["42amVS4KgzR9rA28tkVYqVXjq9Qa8dcZQMbH5EYFX6XC", "6YhCw6hZwkQQ22MtYeXn7zLwGRKqM1AUCTLkSiMpuuA9"] },
 } as const;
 export type FeedAsset = keyof typeof FEEDS;
 
@@ -54,9 +61,10 @@ export interface Sample {
   account: string;
 }
 
-/** One batched RPC call for all feeds. Rejects accounts that fail validation. */
+/** One batched RPC call for all feeds and shards. Rejects accounts that fail validation. */
 export async function readFeeds(rpcUrl: string): Promise<{ samples: Sample[]; errors: string[] }> {
   const assets = Object.keys(FEEDS) as FeedAsset[];
+  const slots = assets.flatMap((asset) => FEEDS[asset].accounts.map((account) => ({ asset, account })));
   const res = await fetch(rpcUrl, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -64,23 +72,28 @@ export async function readFeeds(rpcUrl: string): Promise<{ samples: Sample[]; er
       jsonrpc: "2.0",
       id: 1,
       method: "getMultipleAccounts",
-      params: [assets.map((a) => FEEDS[a].account), { encoding: "base64", commitment: "confirmed" }],
+      params: [slots.map((s) => s.account), { encoding: "base64", commitment: "confirmed" }],
     }),
   });
   if (!res.ok) throw new Error(`rpc ${res.status}`);
   const body = (await res.json()) as { result?: { value: ({ owner: string; data: [string, string] } | null)[] }; error?: unknown };
   if (!body.result) throw new Error(`rpc error ${JSON.stringify(body.error)}`);
 
-  const samples: Sample[] = [];
+  const best = new Map<FeedAsset, Sample>();
   const errors: string[] = [];
   body.result.value.forEach((acct, i) => {
-    const asset = assets[i]!;
-    if (!acct) return void errors.push(`${asset}: account missing`);
-    if (acct.owner !== PYTH_RECEIVER) return void errors.push(`${asset}: bad owner ${acct.owner}`);
+    const { asset, account } = slots[i]!;
+    const tag = `${asset} ${account.slice(0, 4)}`;
+    if (!acct) return; // shard not created for this feed; "no valid shard" below catches total loss
+    if (acct.owner !== PYTH_RECEIVER) return void errors.push(`${tag}: bad owner ${acct.owner}`);
     const d = decodePriceUpdateV2(acct.data[0]);
-    if (d.feedId !== FEEDS[asset].feedId) return void errors.push(`${asset}: feed id mismatch`);
-    if (!d.verified) return void errors.push(`${asset}: partially verified update`);
-    samples.push({ asset, ts: d.publishTime, price: d.price, conf: d.conf, posted_slot: d.postedSlot, account: FEEDS[asset].account });
+    if (d.feedId !== FEEDS[asset].feedId) return void errors.push(`${tag}: feed id mismatch`);
+    if (!d.verified) return void errors.push(`${tag}: partially verified update`);
+    const prev = best.get(asset);
+    if (!prev || d.publishTime > prev.ts) {
+      best.set(asset, { asset, ts: d.publishTime, price: d.price, conf: d.conf, posted_slot: d.postedSlot, account });
+    }
   });
-  return { samples, errors };
+  for (const asset of assets) if (!best.has(asset)) errors.push(`${asset}: no valid shard`);
+  return { samples: [...best.values()], errors };
 }

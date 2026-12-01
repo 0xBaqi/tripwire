@@ -1,4 +1,4 @@
-// Prints the shard-0 Pyth sponsored price feed accounts used by the sampler.
+// Prints the Pyth sponsored price feed accounts (shards 0 and 7) used by the sampler.
 // Run: pnpm tsx src/derive-feeds.ts
 import { PublicKey } from "@solana/web3.js";
 
@@ -8,7 +8,12 @@ const FEEDS = {
   BTC: "e62df6c8b4a85fe1a67db44dc12de5db330f7ac66b72dc658afedf0f4a415b43",
   ETH: "ff61491a931112ddf1bd8147cd1b641375f79f5825126d665480874634fd0ace",
 };
+const SHARDS = [0, 7];
 for (const [asset, feedId] of Object.entries(FEEDS)) {
-  const [pda] = PublicKey.findProgramAddressSync([Buffer.alloc(2), Buffer.from(feedId, "hex")], PUSH_ORACLE);
-  console.log(asset, pda.toBase58());
+  for (const shard of SHARDS) {
+    const seed = Buffer.alloc(2);
+    seed.writeUInt16LE(shard);
+    const [pda] = PublicKey.findProgramAddressSync([seed, Buffer.from(feedId, "hex")], PUSH_ORACLE);
+    console.log(asset, `shard ${shard}`, pda.toBase58());
+  }
 }
