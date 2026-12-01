@@ -1,0 +1,12 @@
+name = "tripwire-sampler"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+[triggers]
+crons = ["* * * * *"]
+
+[vars]
+SUPABASE_URL = "https://ltaobtiyijqcmqivkmcm.supabase.co"
+
+# Secrets (set by .github/workflows/sampler.yml):
+#   MAINNET_READ_RPC_URL, SUPABASE_SERVICE_ROLE_KEY
