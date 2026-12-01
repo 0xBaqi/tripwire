@@ -1,0 +1,45 @@
+name: Keeper
+
+# All transaction signing happens here, on devnet only (env.ts checks the
+# RPC genesis hash before loading the key).
+on:
+  schedule:
+    - cron: "*/10 * * * *"   # mark touches, resolve expired markets
+    - cron: "10 16 * * *"    # create the next daily ladder after 16:00 UTC expiry
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "resolve | create-ladder"
+        default: resolve
+
+concurrency:
+  group: keeper
+  cancel-in-progress: false
+
+jobs:
+  keeper:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DEVNET_RPC_URL: ${{ secrets.DEVNET_RPC_URL }}
+      PMAMM_PROGRAM_ID: GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y
+      PMAMM_COLLATERAL_MINT: 3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      KEEPER_SECRET_KEY: ${{ secrets.KEEPER_SECRET_KEY }}
+      ASSETS: ${{ vars.LADDER_ASSETS || 'SOL' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Run task
+        working-directory: apps/keeper
+        run: |
+          if [ "${{ github.event.schedule }}" = "10 16 * * *" ] || [ "${{ inputs.task }}" = "create-ladder" ]; then
+            pnpm create-ladder
+          fi
+          pnpm resolve

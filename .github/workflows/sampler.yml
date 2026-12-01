@@ -1,0 +1,31 @@
+name: Deploy sampler
+
+on:
+  push:
+    branches: [main]
+    paths: ["apps/sampler/**"]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: apps/sampler
+          packageManager: pnpm
+          secrets: |
+            MAINNET_READ_RPC_URL
+            SUPABASE_SERVICE_ROLE_KEY
+        env:
+          MAINNET_READ_RPC_URL: ${{ secrets.MAINNET_READ_RPC_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
