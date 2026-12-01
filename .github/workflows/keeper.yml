@@ -4,7 +4,7 @@ name: Keeper
 # RPC genesis hash before loading the key).
 on:
   schedule:
-    - cron: "*/10 * * * *"   # mark touches, resolve expired markets
+    - cron: "*/10 * * * *"   # mark touches, resolve expired markets, index trades
     - cron: "10 16 * * *"    # create the next daily ladder after 16:00 UTC expiry
     - cron: "15 17,18 * * *" # fill rungs skipped for lack of mUSDC (faucet: 1,000/hour)
   workflow_dispatch:
