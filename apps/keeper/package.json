@@ -1,0 +1,24 @@
+{
+  "name": "@tripwire/keeper",
+  "version": "0.1.0",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "create-ladder": "tsx src/create-ladder.ts",
+    "resolve": "tsx src/resolve.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@anchor-lang/core": "^1.0.1",
+    "@pm-amm/sdk": "^0.2.0",
+    "@solana/spl-token": "^0.4.14",
+    "@solana/web3.js": "^1.98.4",
+    "@tripwire/core": "workspace:^",
+    "bs58": "^6.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^5.6.0"
+  }
+}
