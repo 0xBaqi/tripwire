@@ -29,6 +29,7 @@ jobs:
       KEEPER_SECRET_KEY: ${{ secrets.KEEPER_SECRET_KEY }}
       ASSETS: ${{ vars.LADDER_ASSETS || 'SOL' }}
       # Web app gas drip wallet (apps/web/src/app/api/gas). Public key only.
+      INTERNAL_WALLETS: ${{ vars.INTERNAL_WALLETS || '' }}
       SPONSOR_PUBKEY: HJBsdbcqeEmv5vxcjU4SWJf5EpQCvxwVfkqEHQj3xthe
     steps:
       - uses: actions/checkout@v4
@@ -48,3 +49,4 @@ jobs:
             pnpm fund-sponsor
           fi
           pnpm resolve
+          pnpm index-trades

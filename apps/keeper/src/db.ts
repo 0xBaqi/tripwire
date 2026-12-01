@@ -57,3 +57,23 @@ export const updateMarket = (pda: string, patch: Partial<MarketRow>) =>
   rest<void>(`markets?market_pda=eq.${pda}`, { method: "PATCH", body: JSON.stringify(patch), headers: { prefer: "return=minimal" } });
 
 export const marketsWhere = (query: string) => rest<MarketRow[]>(`markets?select=*&${query}`);
+
+export interface TradeRow {
+  signature: string;
+  market_pda: string;
+  kind: "buy" | "sell" | "claim";
+  side: "yes" | "no" | null;
+  trader: string;
+  usdc: number;
+  shares: number;
+  fee: number;
+  ts: number;
+  slot: number;
+  internal: boolean;
+}
+
+export const insertTrades = (rows: TradeRow[]) =>
+  rest<void>("trades", { method: "POST", body: JSON.stringify(rows), headers: { prefer: "resolution=ignore-duplicates,return=minimal" } });
+
+export const tradeSignatures = (pda: string) =>
+  rest<{ signature: string }[]>(`trades?select=signature&market_pda=eq.${pda}&limit=10000`).then((r) => new Set(r.map((x) => x.signature)));

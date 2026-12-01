@@ -9,7 +9,7 @@ import { CLUSTER } from "@/lib/cluster";
 export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <ConnectionProvider endpoint={CLUSTER.rpc}>
-      <WalletProvider wallets={[]} autoConnect>
+      <WalletProvider wallets={[]} autoConnect onError={(e) => console.warn("wallet:", e.message)}>
         <WalletModalProvider>{children}</WalletModalProvider>
       </WalletProvider>
     </ConnectionProvider>

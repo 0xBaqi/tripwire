@@ -9,8 +9,10 @@ import { orderForPayout, recommend } from "@/lib/cover";
 import { minOutput } from "@/lib/pm/pm-amm-helpers";
 import { useTrader, type Trader } from "@/lib/useTrader";
 import { useWalletModal } from "@solana/wallet-adapter-react-ui";
+import { useWallet } from "@solana/wallet-adapter-react";
 import { useTripwire, type Rung } from "@/lib/useTripwire";
-import { Logo, TripLine } from "./Logo";
+import { TripLine } from "./Logo";
+import { SiteFooter, SiteHeader } from "./SiteHeader";
 
 const usd = (n: number, dp = 2) =>
   `${n < 0 ? "−" : ""}$${Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: dp, maximumFractionDigits: dp })}`;
@@ -96,13 +98,9 @@ export function CoverApp() {
 
   return (
     <div className="page">
-      <header className="top wrap">
-        <div className="brand">
-          <Logo size={30} /> Tripwire
-          {CLUSTER.name === "devnet" && <span className="badge">devnet · test money</span>}
-        </div>
+      <SiteHeader>
         <WalletChip wallet={wallet} />
-      </header>
+      </SiteHeader>
 
       <section className="heroband">
         <div className="wrap hero">
@@ -348,18 +346,7 @@ export function CoverApp() {
       </section>
       </main>
 
-      <footer className="foot wrap">
-        <span>
-          Markets on{" "}
-          <a href="https://predict-pm-amm.dev" target="_blank" rel="noreferrer">
-            PREDICT's pm-AMM
-          </a>{" "}
-          · prices from Pyth · built on Solana
-        </span>
-        <a href="https://github.com/0xBaqi/tripwire" target="_blank" rel="noreferrer">
-          GitHub ↗
-        </a>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }
@@ -435,8 +422,15 @@ function LadderTable(props: {
 function WalletChip({ wallet }: { wallet: Wallet }) {
   const [copied, setCopied] = useState(false);
   const { setVisible } = useWalletModal();
+  const { select, wallet: selected, connected } = useWallet();
+  // After a cancelled or wrong-account connect, the adapter keeps the wallet
+  // selected and picking it again is a no-op. Clear it so the next pick connects.
+  const openPicker = () => {
+    if (selected && !connected) select(null);
+    setVisible(true);
+  };
   const connect = (
-    <button className="connect" onClick={() => setVisible(true)}>
+    <button className="connect" onClick={openPicker}>
       Connect wallet
     </button>
   );

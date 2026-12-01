@@ -7,6 +7,7 @@
     "create-ladder": "tsx src/create-ladder.ts",
     "resolve": "tsx src/resolve.ts",
     "fund-sponsor": "tsx src/fund-sponsor.ts",
+    "index-trades": "tsx src/index-trades.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

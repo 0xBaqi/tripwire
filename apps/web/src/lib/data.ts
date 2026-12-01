@@ -57,3 +57,74 @@ export async function lowSince(asset: Asset, fromTs: number): Promise<Sample | n
   );
   return rows[0] ?? null;
 }
+
+export interface TradeStats {
+  traders: number;
+  cover_buys: number;
+  trades: number;
+  volume_usdc: number;
+  fees_usdc: number;
+  paid_out_usdc: number;
+  last_trade_ts: number | null;
+}
+
+export interface Trade {
+  signature: string;
+  market_pda: string;
+  kind: "buy" | "sell" | "claim";
+  side: "yes" | "no" | null;
+  trader: string;
+  usdc: number;
+  shares: number;
+  fee: number;
+  ts: number;
+  internal: boolean;
+}
+
+export async function tradeStats(): Promise<TradeStats> {
+  const rows = await get<TradeStats[]>("trade_stats?select=*");
+  return rows[0]!;
+}
+
+export function recentTrades(limit = 50): Promise<Trade[]> {
+  return get(`trades?select=*&internal=eq.false&order=ts.desc&limit=${limit}`);
+}
+
+export async function internalTradeCount(): Promise<number> {
+  const rows = await get<{ signature: string }[]>("trades?select=signature&internal=eq.true");
+  return rows.length;
+}
+
+export interface EvidenceRow extends MarketRow {
+  evidence: {
+    rule: string;
+    decision: { status: string; touchPrice?: number; touchTs?: number; windowMin?: number; reason?: string };
+    decidedAt: string;
+    sampleCount?: number;
+    candleCount?: number;
+    windowExtreme?: number | null;
+    manualOverride?: { reason: string };
+  } | null;
+  resolved_at: string | null;
+}
+
+export function evidenceMarkets(sinceTs: number): Promise<EvidenceRow[]> {
+  return get(`markets?select=*&end_ts=gte.${sinceTs}&order=end_ts.desc,direction.asc,barrier.desc`);
+}
+
+/** Lowest or highest Pyth sample in [fromTs, toTs]. */
+export async function extremeBetween(asset: Asset, fromTs: number, toTs: number, dir: "down" | "up"): Promise<Sample | null> {
+  const rows = await get<Sample[]>(
+    `price_samples?select=asset,ts,price,conf&asset=eq.${asset}&ts=gte.${fromTs}&ts=lte.${toTs}&order=price.${dir === "down" ? "asc" : "desc"}&limit=1`,
+  );
+  return rows[0] ?? null;
+}
+
+export async function sampleCount(asset: Asset, fromTs: number, toTs: number): Promise<number> {
+  const res = await fetch(`${URL}/rest/v1/price_samples?select=ts&asset=eq.${asset}&ts=gte.${fromTs}&ts=lte.${toTs}`, {
+    headers: { apikey: KEY, prefer: "count=exact", range: "0-0" },
+    cache: "no-store",
+  });
+  const total = res.headers.get("content-range")?.split("/")[1];
+  return total ? Number(total) : 0;
+}
