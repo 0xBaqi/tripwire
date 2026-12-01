@@ -31,7 +31,8 @@ export function EvidenceView() {
     const load = async () => {
       try {
         const now = Math.floor(Date.now() / 1000);
-        const ms = await evidenceMarkets(now - 14 * 86_400);
+        // Duplicates hidden from the app go last; they still settle normally.
+        const ms = (await evidenceMarkets(now - 14 * 86_400)).sort((a, b) => Number(a.listed === false) - Number(b.listed === false));
         setRows(ms);
         const unresolved = ms.filter((m) => m.status === "open" || m.status === "touched");
         const entries = await Promise.all(
