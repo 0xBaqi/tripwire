@@ -42,12 +42,13 @@ jobs:
       - name: Run task
         working-directory: apps/keeper
         run: |
-          if [ "${{ github.event.schedule }}" = "10 16 * * *" ] || [ "${{ inputs.task }}" = "create-ladder" ]; then
-            pnpm create-ladder
-          fi
           if [ "${{ inputs.task }}" = "fund-sponsor" ]; then
             pnpm fund-sponsor
           fi
+          # Resolve first: it reclaims yesterday's LP seed, which funds today's ladder.
           pnpm resolve
+          if [ "${{ github.event.schedule }}" = "10 16 * * *" ] || [ "${{ inputs.task }}" = "create-ladder" ]; then
+            pnpm create-ladder
+          fi
           # Stats indexing must never block resolution.
           pnpm index-trades || echo "::warning::index-trades failed"

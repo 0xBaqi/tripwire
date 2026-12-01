@@ -142,3 +142,88 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .evgrid dd { margin: 2px 0 0; font-family: var(--mono); }
 details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 details pre { margin: 8px 0 0; font: 12px/1.5 var(--mono); white-space: pre-wrap; word-break: break-all; color: var(--muted); }
+
+/* ---- trading layout (chart + ladder left, sticky ticket right) ---- */
+.pagehead.tight { padding-top: clamp(18px, 3vw, 32px); padding-bottom: 0; }
+.pagehead h1 em { font-style: normal; color: var(--accent); font-family: var(--mono); font-weight: 600; }
+.red { color: var(--red); }
+.sm { font-size: 13px; }
+
+.statstrip { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+.statstrip > div { padding: 14px 16px; border-left: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
+.statstrip > div:first-child { border-left: 0; }
+.statstrip span { font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); }
+.statstrip strong { font: 700 20px var(--mono); }
+.statstrip small { color: var(--muted); font-size: 12px; }
+@media (max-width: 760px) {
+  .statstrip { grid-template-columns: 1fr 1fr; }
+  .statstrip > div:nth-child(3) { border-left: 0; }
+  .statstrip > div:nth-child(n + 3) { border-top: 1px solid var(--line); }
+}
+
+.trade { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(320px, 1fr); gap: 22px; align-items: start; }
+.tradeleft { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+.ticket { position: sticky; top: 16px; }
+@media (max-width: 980px) {
+  /* Phone/tablet: chart, then the ticket, then the ladder. */
+  .trade { grid-template-columns: 1fr; }
+  .tradeleft { display: contents; }
+  .chartcard { order: 1; }
+  .ticket { position: static; order: 2; }
+  .laddercard { order: 3; }
+}
+.ticket hr { border: 0; border-top: 1px solid var(--line); margin: 2px 0; width: 100%; }
+.ticket .q { font-size: 16px; line-height: 1.4; }
+.ticket .q strong { font-family: var(--mono); color: var(--accent); }
+.seg.big button { padding: 11px 10px; font-weight: 600; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.lines { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.lines div { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+.lines dt { color: var(--muted); font-size: 13px; }
+.lines dd { margin: 0; font: 600 14px var(--mono); }
+
+.card.flush { padding: 0; overflow: hidden; }
+.chart { position: relative; height: clamp(240px, 36vw, 380px); padding: 0; }
+.chart.empty { display: grid; place-items: center; }
+.chart .plot { position: absolute; inset: 16px 0 40px 0; }
+.chart svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.nowdot { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--text); box-shadow: 0 0 0 6px rgba(242, 243, 245, 0.15);
+}
+.chart .lvl { position: absolute; right: 10px; transform: translateY(-50%); font: 600 12px var(--mono); padding: 3px 8px; border-radius: 6px;
+  background: #1c1208; color: var(--accent); border: 1px solid #6b3510; white-space: nowrap; }
+.chart .lvl b { color: var(--text); margin-left: 4px; }
+.chart button.lvl:hover:not(:disabled), .chart .lvl.on { background: var(--accent); color: #1a0d03; }
+.chart .lvl.on b, .chart button.lvl:hover:not(:disabled) b { color: #1a0d03; }
+.chart .lvl.hit { color: var(--red); border-color: #4a2420; }
+.chart .lvl.liq { right: auto; left: 10px; background: #2a0f0c; color: var(--red); border-color: #4a2420; }
+.chartfoot { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; gap: 10px; padding: 8px 14px; font-size: 12px;
+  color: var(--muted); border-top: 1px solid var(--line); }
+
+.rungs { display: flex; flex-direction: column; }
+.rlabel { font: 600 11px var(--mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); padding: 10px 0 6px; }
+.rung { display: grid; grid-template-columns: 130px minmax(0, 1fr) 90px 118px; gap: 12px; align-items: center; padding: 10px 8px; border-top: 1px solid var(--line); border-radius: 8px; }
+.rung.on { background: #21140b; }
+.rung.off { opacity: 0.5; }
+.rb { display: flex; flex-direction: column; font-family: var(--mono); }
+.rb span { font-size: 12px; }
+.rbar { position: relative; height: 26px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.rbar i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, rgba(255, 127, 31, 0.35), rgba(255, 127, 31, 0.6)); }
+.rbar span { position: relative; padding-left: 8px; line-height: 24px; font: 700 13px var(--mono); }
+.rm { font: 12px var(--mono); }
+.ra { text-align: right; }
+.chip-btn { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; font: 600 13px var(--sans); }
+.chip-btn:hover:not(:disabled) { border-color: var(--accent); }
+.chip-btn.hot { background: var(--accent); color: #1a0d03; border-color: var(--accent); }
+.rnow { display: flex; justify-content: space-between; align-items: center; margin: 8px 0; padding: 8px 12px; border-radius: 8px; background: var(--bg);
+  border: 1px dashed #3a3f48; font-family: var(--mono); }
+.rnow span { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; }
+@media (max-width: 560px) {
+  .rung { grid-template-columns: 92px minmax(0, 1fr) 96px; gap: 8px; }
+  .rm { display: none; }
+}
+
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: -4px 0 4px; overflow-x: auto; }
+.tabs button { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted); padding: 8px 12px; font-weight: 600; white-space: nowrap; }
+.tabs button.on { color: var(--text); border-color: var(--accent); }
+.rules { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; color: var(--muted); }
+.rules strong { color: var(--text); }

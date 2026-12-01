@@ -1,7 +1,7 @@
 // Create today's cover ladder for each asset. Idempotent: skips rungs that
 // already exist for the same asset, barrier and expiry.
 //
-//   ASSETS=SOL RUNGS=-5,-10,-15,5,10,15 DEPOSIT_USDC=150 pnpm create-ladder
+//   ASSETS=SOL RUNGS=-5,-10,-15,5,10,15 DEPOSIT_USDC=300 pnpm create-ladder
 //
 // Negative rungs cover longs (touch below), positive rungs cover shorts.
 import { buildLadder, encodeMarketName, realizedVol, touchProbability, type Asset } from "@tripwire/core";
@@ -58,7 +58,7 @@ async function ensureSeed(conn: Connection, owner: PublicKey, mint: PublicKey, d
 async function main() {
   const assets = (process.env.ASSETS ?? "SOL").split(",") as Asset[];
   const rungs = (process.env.RUNGS ?? "-5,-10,-15,5,10,15").split(",").map(Number);
-  const deposit = Number(process.env.DEPOSIT_USDC ?? "150");
+  const deposit = Number(process.env.DEPOSIT_USDC ?? "300");
   const { client, conn, keypair } = await devnetClient();
   const mint = client.collateralMint;
   const tried = { faucet: false };

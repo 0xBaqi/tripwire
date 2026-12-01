@@ -129,3 +129,15 @@ export async function sampleCount(asset: Asset, fromTs: number, toTs: number): P
   const total = res.headers.get("content-range")?.split("/")[1];
   return total ? Number(total) : 0;
 }
+
+/** Recent Pyth samples for the chart (newest 1,000, about 16 hours), oldest first. */
+export async function priceHistory(asset: Asset, fromTs: number): Promise<{ ts: number; price: number }[]> {
+  const rows = await get<{ ts: number; price: number }[]>(
+    `price_samples?select=ts,price&asset=eq.${asset}&ts=gte.${fromTs}&order=ts.desc&limit=1000`,
+  );
+  return rows.reverse();
+}
+
+export function tradesBy(trader: string): Promise<Trade[]> {
+  return get(`trades?select=*&trader=eq.${trader}&order=ts.desc&limit=200`);
+}
