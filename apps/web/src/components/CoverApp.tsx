@@ -42,6 +42,7 @@ export function CoverApp() {
 
   // Position inputs. Entry follows spot until the user edits it.
   const [entryText, setEntryText] = useState<string | null>(null);
+  const [side, setSide] = useState<"long" | "short">("long");
   const [leverage, setLeverage] = useState(10);
   const [collateral, setCollateral] = useState(50);
   const [coverF, setCoverF] = useState<number>(1);
@@ -50,10 +51,11 @@ export function CoverApp() {
   const [notice, setNotice] = useState<{ kind: "ok" | "err"; text: string; sig?: string } | null>(null);
 
   const entry = entryText !== null ? Number(entryText) : spot?.price ?? 0;
-  const position: Position = { asset: "SOL", side: "long", entryPrice: entry, leverage, collateralUsd: collateral };
-  const rec = useMemo(() => (entry > 0 ? recommend(position, rungs) : null), [entry, leverage, collateral, rungs]); // eslint-disable-line react-hooks/exhaustive-deps
+  const position: Position = { asset: "SOL", side, entryPrice: entry, leverage, collateralUsd: collateral };
+  const rec = useMemo(() => (entry > 0 ? recommend(position, rungs) : null), [entry, side, leverage, collateral, rungs]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const manual = picked ? rungs.find((r) => r.row.market_pda === picked && r.buyable) ?? null : null;
+  const wantDir = side === "long" ? "down" : "up";
+  const manual = picked ? rungs.find((r) => r.row.market_pda === picked && r.buyable && r.row.direction === wantDir) ?? null : null;
   const chosen: Rung | null = manual ?? (rec?.kind === "rung" ? rec.rung : null);
   const liq = rec?.liq ?? null;
 
@@ -108,7 +110,7 @@ export function CoverApp() {
           <h1>
             {liq && entry > 0 ? (
               <>
-                Your SOL long liquidates at <em>{usd(liq)}</em>.
+                Your SOL {side} liquidates at <em>{usd(liq)}</em>.
                 {order && chosen ? <> Cover it for <em>{usd(order.premium)}</em>.</> : null}
               </>
             ) : (
@@ -116,7 +118,7 @@ export function CoverApp() {
             )}
           </h1>
           <p className="sub">
-            If Pyth's SOL price touches the barrier before expiry, each YES share pays $1. If it doesn't, you lose only the premium.
+            If Pyth's SOL price touches your barrier before expiry, each YES share pays $1. If it doesn't, you lose only the premium.
           </p>
         </div>
         <div className="tripwrap" aria-hidden>
@@ -133,8 +135,12 @@ export function CoverApp() {
           <div className="field">
             <label>Asset · side</label>
             <div className="seg">
-              <button className="on">SOL long</button>
-              <button disabled title="Upside barriers aren't live yet">Short</button>
+              <button className={side === "long" ? "on" : ""} onClick={() => { setSide("long"); setPicked(null); }}>
+                SOL long
+              </button>
+              <button className={side === "short" ? "on" : ""} onClick={() => { setSide("short"); setPicked(null); }}>
+                SOL short
+              </button>
             </div>
           </div>
           <div className="field">
@@ -195,7 +201,7 @@ export function CoverApp() {
           ) : rec?.kind === "too-close" && !manual ? (
             <p className="warn">
               Your liquidation ({usd(rec.liq)}) is closer than the nearest barrier ({usd(rec.nearest.row.barrier)}). You'd be
-              liquidated before cover triggers. Lower your leverage, or pick a barrier below as partial protection.
+              liquidated before cover triggers. Lower your leverage, or pick a barrier from the ladder as partial protection.
             </p>
           ) : chosen && order ? (
             <>
@@ -286,63 +292,30 @@ export function CoverApp() {
         </div>
       </section>
 
-      <section className="card">
-        <div className="cardhead">
-          <h2>SOL crash odds</h2>
-          <span className="muted">Each row is a live pm-AMM market. Tap one to cover against it.</span>
-        </div>
-        {error && <p className="warn">{error}</p>}
-        {loaded && !liveRungs.length && <p className="muted">No live markets yet. The next ladder opens after 16:00 UTC.</p>}
-        {!!liveRungs.length && (
-          <table className="ladder">
-            <thead>
-              <tr>
-                <th>Barrier</th>
-                <th>Drop</th>
-                <th>Market odds</th>
-                <th>Model</th>
-                <th>Expires</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {liveRungs.map((r) => {
-                const isChosen = chosen?.row.market_pda === r.row.market_pda;
-                const isLiq = liq != null && r.row.barrier >= liq;
-                return (
-                  <tr
-                    key={r.row.market_pda}
-                    className={`${isChosen ? "chosen" : ""} ${r.buyable ? "" : "off"}`}
-                    onClick={() => r.buyable && setPicked(r.row.market_pda)}
-                  >
-                    <td>{usd(r.row.barrier)}</td>
-                    <td>{spot ? signedPct(distancePct(spot.price, r.row.barrier)) : "—"}</td>
-                    <td>
-                      <strong>{r.poolPrice != null ? pct(r.poolPrice) : "—"}</strong>
-                    </td>
-                    <td className="muted">{r.fairPrice != null ? pct(r.fairPrice) : "—"}</td>
-                    <td className="muted">{timeLeft(r.row.end_ts)}</td>
-                    <td>
-                      {r.touched ? (
-                        <span className="pill touched">touched</span>
-                      ) : isChosen ? (
-                        <span className="pill fair">selected</span>
-                      ) : isLiq ? (
-                        <span className="muted">covers you</span>
-                      ) : null}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
-        {picked && (
-          <button className="link" onClick={() => setPicked(null)}>
-            back to recommended barrier
-          </button>
-        )}
+      <section className="ladders">
+        {(["down", "up"] as const).map((dir) => (
+          <LadderTable
+            key={dir}
+            dir={dir}
+            rungs={liveRungs.filter((r) => r.row.direction === dir)}
+            spot={spot?.price ?? null}
+            liq={side === (dir === "down" ? "long" : "short") ? liq : null}
+            chosen={chosen?.row.market_pda ?? null}
+            active={wantDir === dir}
+            loaded={loaded}
+            onPick={(pda) => {
+              setSide(dir === "down" ? "long" : "short");
+              setPicked(pda);
+            }}
+          />
+        ))}
       </section>
+      {error && <p className="warn">{error}</p>}
+      {picked && (
+        <button className="link" onClick={() => setPicked(null)}>
+          back to the recommended barrier
+        </button>
+      )}
 
       <MyCover wallet={wallet} rungs={rungs} onChange={refresh} />
 
@@ -392,6 +365,72 @@ export function CoverApp() {
 }
 
 type Wallet = Trader;
+
+function LadderTable(props: {
+  dir: "down" | "up";
+  rungs: Rung[];
+  spot: number | null;
+  liq: number | null;
+  chosen: string | null;
+  active: boolean;
+  loaded: boolean;
+  onPick: (pda: string) => void;
+}) {
+  const { dir, rungs, spot, liq, chosen, active, loaded, onPick } = props;
+  const sorted = [...rungs].sort((a, b) => (dir === "down" ? b.row.barrier - a.row.barrier : a.row.barrier - b.row.barrier));
+  return (
+    <div className={`card ${active ? "" : "dim"}`}>
+      <div className="cardhead">
+        <h2>{dir === "down" ? "SOL crash odds" : "SOL pump odds"}</h2>
+        <span className="muted">{dir === "down" ? "Covers longs" : "Covers shorts"}</span>
+      </div>
+      {loaded && !sorted.length && <p className="muted">No live markets yet. The next ladder opens after 16:00 UTC.</p>}
+      {!!sorted.length && (
+        <table className="ladder">
+          <thead>
+            <tr>
+              <th>Barrier</th>
+              <th>Move</th>
+              <th>Odds</th>
+              <th>Model</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {sorted.map((r) => {
+              const isChosen = chosen === r.row.market_pda;
+              const covers = liq != null && (dir === "down" ? r.row.barrier >= liq : r.row.barrier <= liq);
+              return (
+                <tr
+                  key={r.row.market_pda}
+                  className={`${isChosen ? "chosen" : ""} ${r.buyable ? "" : "off"}`}
+                  onClick={() => r.buyable && onPick(r.row.market_pda)}
+                >
+                  <td>{usd(r.row.barrier)}</td>
+                  <td>{spot ? signedPct(distancePct(spot, r.row.barrier)) : "—"}</td>
+                  <td>
+                    <strong>{r.poolPrice != null ? pct(r.poolPrice) : "—"}</strong>
+                  </td>
+                  <td className="muted">{r.fairPrice != null ? pct(r.fairPrice) : "—"}</td>
+                  <td>
+                    {r.touched ? (
+                      <span className="pill touched">touched</span>
+                    ) : isChosen ? (
+                      <span className="pill fair">selected</span>
+                    ) : covers ? (
+                      <span className="muted">covers you</span>
+                    ) : null}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+      {!!sorted.length && <p className="fine">Expires in {timeLeft(sorted[0]!.row.end_ts)}. Odds = pool price of YES; model = barrier-touch estimate.</p>}
+    </div>
+  );
+}
 
 function WalletChip({ wallet }: { wallet: Wallet }) {
   const [copied, setCopied] = useState(false);
@@ -515,7 +554,7 @@ function MyCover({ wallet, rungs, onChange }: { wallet: Wallet; rungs: Rung[]; o
             return (
               <tr key={h.rung.row.market_pda}>
                 <td>
-                  SOL ≤ {usd(h.rung.row.barrier)} · {new Date(h.rung.row.end_ts * 1000).toUTCString().slice(5, 16)}
+                  SOL {h.rung.row.direction === "down" ? "≤" : "≥"} {usd(h.rung.row.barrier)} · {new Date(h.rung.row.end_ts * 1000).toUTCString().slice(5, 16)}
                 </td>
                 <td>{h.yes.toFixed(2)}</td>
                 <td className={h.rung.touched ? "" : "muted"}>{status}</td>

@@ -1,8 +1,12 @@
 // Create today's cover ladder for each asset. Idempotent: skips rungs that
 // already exist for the same asset, barrier and expiry.
 //
-//   ASSETS=SOL RUNGS=-5,-10,-15 DEPOSIT_USDC=200 pnpm create-ladder
+//   ASSETS=SOL RUNGS=-5,-10,-15,5,10,15 DEPOSIT_USDC=150 pnpm create-ladder
+//
+// Negative rungs cover longs (touch below), positive rungs cover shorts.
 import { buildLadder, encodeMarketName, realizedVol, touchProbability, type Asset } from "@tripwire/core";
+import { getAssociatedTokenAddressSync } from "@solana/spl-token";
+import type { Connection, PublicKey } from "@solana/web3.js";
 import { devnetClient, need } from "./env";
 import { insertMarket, latestSample, marketsWhere, samplesBetween } from "./db";
 
@@ -26,11 +30,38 @@ async function sigmaFor(asset: Asset, now: number): Promise<{ sigma: number; sou
   return { sigma: realizedVol(s.map((x) => x.price), step), source: `realized 24h (${s.length} samples)` };
 }
 
+const FAUCET = "https://pm-amm-devnet.vercel.app/api/faucet"; // 1,000 mUSDC, once per hour
+
+async function usdcBalance(conn: Connection, owner: PublicKey, mint: PublicKey): Promise<number> {
+  return conn
+    .getTokenAccountBalance(getAssociatedTokenAddressSync(mint, owner))
+    .then((b) => Number(b.value.uiAmount ?? 0))
+    .catch(() => 0);
+}
+
+/** Make sure the keeper can seed one more market; claims from the faucet once if not. */
+async function ensureSeed(conn: Connection, owner: PublicKey, mint: PublicKey, deposit: number, tried: { faucet: boolean }) {
+  if ((await usdcBalance(conn, owner, mint)) >= deposit) return true;
+  if (tried.faucet) return false;
+  tried.faucet = true;
+  const res = await fetch(FAUCET, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ wallet: owner.toBase58() }) });
+  const body = (await res.json()) as { signature?: string; error?: string };
+  if (!res.ok || !body.signature) {
+    console.error(`faucet refused: ${body.error ?? res.status}`);
+    return false;
+  }
+  await conn.confirmTransaction(body.signature, "confirmed");
+  console.log("topped up 1,000 mUSDC from the faucet");
+  return (await usdcBalance(conn, owner, mint)) >= deposit;
+}
+
 async function main() {
   const assets = (process.env.ASSETS ?? "SOL").split(",") as Asset[];
-  const rungs = (process.env.RUNGS ?? "-5,-10,-15").split(",").map(Number);
-  const deposit = Number(process.env.DEPOSIT_USDC ?? "200");
-  const { client } = await devnetClient();
+  const rungs = (process.env.RUNGS ?? "-5,-10,-15,5,10,15").split(",").map(Number);
+  const deposit = Number(process.env.DEPOSIT_USDC ?? "150");
+  const { client, conn, keypair } = await devnetClient();
+  const mint = client.collateralMint;
+  const tried = { faucet: false };
   const now = Math.floor(Date.now() / 1000);
   const endTs = nextExpiry(now);
 
@@ -43,6 +74,11 @@ async function main() {
     for (const rung of buildLadder(asset, ref.price, now, endTs, rungs)) {
       const name = encodeMarketName(rung);
       if (existing.some((m) => m.name === name)) { console.log(`skip ${name} (exists)`); continue; }
+
+      if (!(await ensureSeed(conn, keypair.publicKey, mint, deposit, tried))) {
+        console.error(`stopping: not enough mUSDC to seed ${name}; rerun in an hour`);
+        return;
+      }
 
       // Open the pool at the model's fair price instead of 50%.
       const fair = touchProbability({ spot: ref.price, barrier: rung.barrier, sigma, remainingSecs: endTs - now });

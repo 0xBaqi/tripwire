@@ -53,8 +53,9 @@ export type Recommendation =
   | { kind: "none"; liq: number | null; reason: string };
 
 /**
- * For a long: the deepest buyable barrier still at or above the liquidation
- * price, so the barrier is touched no later than liquidation.
+ * Pick the barrier that is touched no later than liquidation and as close to
+ * it as possible. Longs use downside barriers at or above the liquidation
+ * price; shorts use upside barriers at or below it.
  */
 export function recommend(p: Position, rungs: Rung[]): Recommendation {
   let liq: number;
@@ -63,12 +64,13 @@ export function recommend(p: Position, rungs: Rung[]): Recommendation {
   } catch (e) {
     return { kind: "none", liq: null, reason: e instanceof Error ? e.message : String(e) };
   }
-  if (p.side !== "long") return { kind: "none", liq, reason: "Short cover (upside barriers) isn't live yet." };
-  const live = rungs.filter((r) => r.buyable && r.row.direction === "down").sort((a, b) => b.row.barrier - a.row.barrier);
-  if (!live.length) return { kind: "none", liq, reason: "No open cover markets right now." };
-  const atOrAbove = live.filter((r) => r.row.barrier >= liq);
-  if (!atOrAbove.length) return { kind: "too-close", liq, nearest: live[0]! };
-  const best = atOrAbove[atOrAbove.length - 1]!;
-  // If even the deepest rung is far above liq, cover still triggers first, just early.
-  return { kind: "rung", rung: best, liq };
+  const dir = p.side === "long" ? "down" : "up";
+  const live = rungs.filter((r) => r.buyable && r.row.direction === dir);
+  if (!live.length) return { kind: "none", liq, reason: `No open ${p.side === "long" ? "downside" : "upside"} cover markets right now.` };
+  const beforeLiq = live.filter((r) => (dir === "down" ? r.row.barrier >= liq : r.row.barrier <= liq));
+  // Nearest to spot first, so the last one is the closest to liquidation.
+  const bySpot = (a: Rung, b: Rung) => (dir === "down" ? b.row.barrier - a.row.barrier : a.row.barrier - b.row.barrier);
+  if (!beforeLiq.length) return { kind: "too-close", liq, nearest: [...live].sort(bySpot)[0]! };
+  const sorted = beforeLiq.sort(bySpot);
+  return { kind: "rung", rung: sorted[sorted.length - 1]!, liq };
 }
