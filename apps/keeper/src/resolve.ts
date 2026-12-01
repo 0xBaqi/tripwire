@@ -3,16 +3,51 @@
 //     barrier, so the web app stops selling cover that has already paid out.
 //  2. Resolve expired markets by the rule in docs/RESOLUTION.md, store the
 //     evidence, and send resolveMarket on devnet. HELD markets wait for a human.
+//  3. Recycle the keeper's seed liquidity from recently resolved markets:
+//     claimLpResiduals pays the LP share out as YES/NO tokens, then
+//     claimWinnings turns the winning side back into mUSDC. Without this the
+//     daily seed stays locked in the vault. Idempotent: driven by on-chain state.
 //
 // Manual override for a HELD market (recorded in the evidence):
 //   FORCE=<marketPda>:yes|no REASON="..." pnpm resolve
 import { PublicKey } from "@solana/web3.js";
+import { getAssociatedTokenAddressSync } from "@solana/spl-token";
+import { mapAnchorError } from "@pm-amm/sdk";
 import { DEFAULT_RESOLUTION_CONFIG, resolveMarket, type Resolution } from "@tripwire/core";
 import { candlesBetween } from "./candles";
 import { marketsWhere, samplesBetween, updateMarket, type MarketRow } from "./db";
 import { devnetClient } from "./env";
 
 const SETTLE_DELAY_SECS = 120; // let the last samples land before deciding
+const RECLAIM_LOOKBACK_SECS = 3 * 86_400;
+
+type Keeper = Awaited<ReturnType<typeof devnetClient>>;
+
+async function tokenBalance(conn: Keeper["conn"], mint: PublicKey, owner: PublicKey): Promise<bigint> {
+  const info = await conn.getTokenAccountBalance(getAssociatedTokenAddressSync(mint, owner)).catch(() => null);
+  return info ? BigInt(info.value.amount) : 0n;
+}
+
+async function reclaim(m: MarketRow, { conn, keypair, client }: Keeper) {
+  const market = new PublicKey(m.market_pda);
+  const onchain = await client.fetchMarket(market);
+  if (!onchain?.resolved) return;
+  const lp = await client.fetchLpPosition(market, keypair.publicKey);
+  const winMint = onchain.winningSide === 1 ? client.yesMint(market) : client.noMint(market);
+  const before = await tokenBalance(conn, winMint, keypair.publicKey);
+  if (lp && BigInt(lp.shares.toString()) > 0n) {
+    try {
+      await client.send.claimLpResiduals(market);
+    } catch (e) {
+      const err = mapAnchorError(e);
+      if (err?.name !== "NoResidualsToClaim") console.log(`residuals ${m.name}: ${err?.name ?? String(e).slice(0, 120)}`);
+    }
+  }
+  if ((await tokenBalance(conn, winMint, keypair.publicKey)) > 0n) {
+    const sig = await client.send.claimWinnings(market);
+    console.log(`reclaimed ${m.name} (${before > 0n ? "winnings + " : ""}LP residuals) ${sig}`);
+  }
+}
 
 async function markTouched(now: number) {
   const live = await marketsWhere(`status=eq.open&end_ts=gt.${now}`);
@@ -25,7 +60,7 @@ async function markTouched(now: number) {
   }
 }
 
-async function settle(m: MarketRow, r: Resolution, client: Awaited<ReturnType<typeof devnetClient>>["client"], extra: object = {}) {
+async function settle(m: MarketRow, r: Resolution, client: Keeper["client"], extra: object = {}) {
   const evidence = { rule: "docs/RESOLUTION.md", config: DEFAULT_RESOLUTION_CONFIG, decision: r, decidedAt: new Date().toISOString(), ...extra };
   if (r.status === "HELD") {
     await updateMarket(m.market_pda, { status: "held", evidence });
@@ -47,7 +82,8 @@ async function settle(m: MarketRow, r: Resolution, client: Awaited<ReturnType<ty
 
 async function main() {
   const now = Math.floor(Date.now() / 1000);
-  const { client } = await devnetClient();
+  const keeper = await devnetClient();
+  const { client } = keeper;
 
   const force = process.env.FORCE;
   if (force) {
@@ -70,6 +106,11 @@ async function main() {
     const r = resolveMarket({ barrier: m.barrier, direction: m.direction, openTs: m.open_ts, endTs: m.end_ts }, samples, candles);
     const extreme = samples.length ? (m.direction === "down" ? Math.min(...samples.map((s) => s.price)) : Math.max(...samples.map((s) => s.price))) : null;
     await settle(m, r, client, { sampleCount: samples.length, candleCount: candles.length, windowExtreme: extreme });
+  }
+
+  const recent = await marketsWhere(`status=in.(resolved_yes,resolved_no)&end_ts=gt.${now - RECLAIM_LOOKBACK_SECS}`);
+  for (const m of recent) {
+    await reclaim(m, keeper).catch((e) => console.error(`reclaim ${m.name} failed`, mapAnchorError(e) ?? e));
   }
 }
 
