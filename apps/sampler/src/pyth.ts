@@ -2,7 +2,10 @@
 // No web3.js: the Worker free plan allows 10 ms CPU per invocation, and a full
 // tick here measures ~16 µs.
 
+// Sponsored feed addresses are PDAs of the Push Oracle program, but the
+// PriceUpdateV2 accounts themselves are owned by the Pyth Solana Receiver.
 export const PYTH_PUSH_ORACLE = "pythWSnswVUd12oZpeFP8e9CVaEqJg25g1Vtc2biRsT";
+export const PYTH_RECEIVER = "rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ";
 
 /** Shard-0 sponsored accounts, derived from feed IDs (see apps/keeper/src/derive-feeds.ts). */
 export const FEEDS = {
@@ -73,7 +76,7 @@ export async function readFeeds(rpcUrl: string): Promise<{ samples: Sample[]; er
   body.result.value.forEach((acct, i) => {
     const asset = assets[i]!;
     if (!acct) return void errors.push(`${asset}: account missing`);
-    if (acct.owner !== PYTH_PUSH_ORACLE) return void errors.push(`${asset}: bad owner ${acct.owner}`);
+    if (acct.owner !== PYTH_RECEIVER) return void errors.push(`${asset}: bad owner ${acct.owner}`);
     const d = decodePriceUpdateV2(acct.data[0]);
     if (d.feedId !== FEEDS[asset].feedId) return void errors.push(`${asset}: feed id mismatch`);
     if (!d.verified) return void errors.push(`${asset}: partially verified update`);
