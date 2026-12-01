@@ -26,6 +26,8 @@ jobs:
           secrets: |
             MAINNET_READ_RPC_URL
             SUPABASE_SERVICE_ROLE_KEY
+            KEEPER_DISPATCH_TOKEN
         env:
           MAINNET_READ_RPC_URL: ${{ secrets.MAINNET_READ_RPC_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          KEEPER_DISPATCH_TOKEN: ${{ secrets.KEEPER_DISPATCH_TOKEN }}

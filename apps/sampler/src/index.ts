@@ -1,10 +1,46 @@
-// Cloudflare Worker, cron "* * * * *": read Pyth on-chain, store samples.
+// Cloudflare Worker, cron "* * * * *": read Pyth on-chain, store samples,
+// and every 10 minutes start the keeper workflow on GitHub.
 import { readFeeds } from "./pyth";
 
 export interface Env {
   MAINNET_READ_RPC_URL: string; // OrbitFlare (secret)
   SUPABASE_URL: string;
   SUPABASE_SERVICE_ROLE_KEY: string; // secret
+  /** Fine-grained GitHub token, tripwire repo only, Actions read/write (secret). Optional. */
+  KEEPER_DISPATCH_TOKEN?: string;
+}
+
+const KEEPER_WORKFLOW = "https://api.github.com/repos/0xBaqi/tripwire/actions/workflows/keeper.yml/dispatches";
+
+/**
+ * Which keeper task to start at this minute (UTC), if any. Mirrors the cron
+ * lines in keeper.yml. GitHub's own scheduler never fired for this repo and
+ * drops runs under load, so settlement must not depend on it. Running both is
+ * safe: the workflow's concurrency group queues runs and every task is
+ * idempotent.
+ */
+export function keeperTask(d: Date): "resolve" | "create-ladder" | null {
+  const h = d.getUTCHours();
+  const m = d.getUTCMinutes();
+  if ((h === 16 && m === 10) || ((h === 17 || h === 18) && m === 15)) return "create-ladder";
+  if (m % 10 === 0) return "resolve";
+  return null;
+}
+
+async function dispatchKeeper(env: Env, task: string): Promise<string | null> {
+  if (!env.KEEPER_DISPATCH_TOKEN) return null;
+  const res = await fetch(KEEPER_WORKFLOW, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${env.KEEPER_DISPATCH_TOKEN}`,
+      accept: "application/vnd.github+json",
+      "x-github-api-version": "2022-11-28",
+      "user-agent": "tripwire-sampler",
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ ref: "main", inputs: { task } }),
+  });
+  return res.status === 204 ? null : `keeper dispatch ${res.status}: ${await res.text()}`;
 }
 
 // Pyth's sponsored heartbeat is ~60 s, so a cron tick can see the same update
@@ -28,12 +64,14 @@ async function tick(env: Env): Promise<{ stored: number; errors: string[] }> {
 }
 
 export default {
-  async scheduled(_c: ScheduledController, env: Env, ctx: ExecutionContext) {
+  async scheduled(c: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(
       tick(env).then((r) => {
         if (r.errors.length) console.error("sampler", r.errors);
       }),
     );
+    const task = keeperTask(new Date(c.scheduledTime));
+    if (task) ctx.waitUntil(dispatchKeeper(env, task).then((err) => err && console.error(err)));
   },
   // No public trigger: test locally with `wrangler dev --test-scheduled`.
   async fetch() {

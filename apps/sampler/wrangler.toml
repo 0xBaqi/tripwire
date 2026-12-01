@@ -9,4 +9,4 @@ crons = ["* * * * *"]
 SUPABASE_URL = "https://ltaobtiyijqcmqivkmcm.supabase.co"
 
 # Secrets (set by .github/workflows/sampler.yml):
-#   MAINNET_READ_RPC_URL, SUPABASE_SERVICE_ROLE_KEY
+#   MAINNET_READ_RPC_URL, SUPABASE_SERVICE_ROLE_KEY, KEEPER_DISPATCH_TOKEN (optional)
