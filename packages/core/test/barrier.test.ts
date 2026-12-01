@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normCdf, priceVerdict, realizedVol, SECONDS_PER_YEAR, touchProbability } from "../src/barrier.js";
+import { normCdf, priceVerdict, realizedVol, SECONDS_PER_YEAR, touchProbability } from "../src/barrier";
 
 // Deterministic RNG + Box–Muller so the Monte Carlo check is reproducible.
 function rng(seed: number) {

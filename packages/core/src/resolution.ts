@@ -1,4 +1,4 @@
-import type { CoverMarket, Resolution } from "./types.js";
+import type { CoverMarket, Resolution } from "./types";
 
 /** One Pyth on-chain read stored by the sampler. */
 export interface PriceSample {

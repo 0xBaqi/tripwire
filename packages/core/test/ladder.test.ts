@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildLadder, decodeMarketName, encodeMarketName } from "../src/ladder.js";
+import { buildLadder, decodeMarketName, encodeMarketName } from "../src/ladder";
 
 describe("ladder", () => {
   const end = Date.parse("2026-12-05T16:00:00Z") / 1000;

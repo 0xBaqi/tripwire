@@ -1,4 +1,4 @@
-import type { Position } from "./types.js";
+import type { Position } from "./types";
 
 /** pm-AMM charges 2% on the USDC leg of a buy. */
 export const SWAP_FEE = 0.02;

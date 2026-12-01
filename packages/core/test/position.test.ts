@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { distancePct, liquidationPrice, planCover } from "../src/position.js";
-import type { Position } from "../src/types.js";
+import { distancePct, liquidationPrice, planCover } from "../src/position";
+import type { Position } from "../src/types";
 
 const long: Position = { asset: "SOL", side: "long", entryPrice: 200, leverage: 5, collateralUsd: 1000 };
 

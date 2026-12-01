@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveMarket, type Candle, type PriceSample } from "../src/resolution.js";
+import { resolveMarket, type Candle, type PriceSample } from "../src/resolution";
 
 const m = { barrier: 135, direction: "down" as const, openTs: 0, endTs: 600 };
 const series = (prices: number[], conf = 0.05): PriceSample[] => prices.map((price, i) => ({ ts: i * 60, price, conf }));

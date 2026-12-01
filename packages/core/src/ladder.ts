@@ -1,4 +1,4 @@
-import type { Asset, CoverMarket } from "./types.js";
+import type { Asset, CoverMarket } from "./types";
 
 /** Default ladder: barriers at these % moves from the reference price. */
 export const DEFAULT_RUNGS = [-5, -10, -15] as const;
