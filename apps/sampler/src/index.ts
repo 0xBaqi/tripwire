@@ -27,8 +27,8 @@ export function keeperTask(d: Date): "resolve" | "create-ladder" | null {
   return null;
 }
 
-async function dispatchKeeper(env: Env, task: string): Promise<string | null> {
-  if (!env.KEEPER_DISPATCH_TOKEN) return null;
+async function dispatchKeeper(env: Env, task: string): Promise<void> {
+  if (!env.KEEPER_DISPATCH_TOKEN) return record(env, task, 0, "KEEPER_DISPATCH_TOKEN not set");
   const res = await fetch(KEEPER_WORKFLOW, {
     method: "POST",
     headers: {
@@ -40,7 +40,21 @@ async function dispatchKeeper(env: Env, task: string): Promise<string | null> {
     },
     body: JSON.stringify({ ref: "main", inputs: { task } }),
   });
-  return res.status === 204 ? null : `keeper dispatch ${res.status}: ${await res.text()}`;
+  await record(env, task, res.status, res.status === 204 ? null : (await res.text()).slice(0, 500));
+}
+
+/** Store each dispatch result in Supabase: Worker logs aren't visible elsewhere. */
+async function record(env: Env, task: string, status: number, detail: string | null): Promise<void> {
+  await fetch(`${env.SUPABASE_URL}/rest/v1/keeper_dispatches`, {
+    method: "POST",
+    headers: {
+      apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+      authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+      "content-type": "application/json",
+      prefer: "return=minimal",
+    },
+    body: JSON.stringify({ task, status, detail }),
+  });
 }
 
 // Pyth's sponsored heartbeat is ~60 s, so a cron tick can see the same update
@@ -71,7 +85,7 @@ export default {
       }),
     );
     const task = keeperTask(new Date(c.scheduledTime));
-    if (task) ctx.waitUntil(dispatchKeeper(env, task).then((err) => err && console.error(err)));
+    if (task) ctx.waitUntil(dispatchKeeper(env, task).catch((e) => record(env, task, -1, String(e))));
   },
   // No public trigger: test locally with `wrangler dev --test-scheduled`.
   async fetch() {
