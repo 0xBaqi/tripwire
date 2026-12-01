@@ -19,6 +19,8 @@ const INTERNAL = new Set([
   "DJMzc3nnV1eELWXRK1ZUzhUtEASuizaJe8FRMgGry76u", // founder's test wallet
   "CCRbJ5hneA2L66Z6yDkYFajRWmBEtfAqwbcUS6rD4bq8", // founder's play wallet
   "5gyTFJ79tzSqcRwvigh31jaDSEu1uv3YDie5JPDimLgE", // founder's phone play wallet
+  "Fz8ya7RCk7oa1dVaKzqJ9yab69Fbe5mAieztYUoP32nN", // README screenshot wallet
+  "6cgqzEAQHx58rn4nGhXaPjcnZabQwp9EEv66tjkqKDnd", // README demo GIF wallet
   ...(process.env.INTERNAL_WALLETS ?? "").split(",").map((s) => s.trim()).filter(Boolean),
 ]);
 

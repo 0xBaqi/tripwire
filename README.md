@@ -1,63 +1,226 @@
-# Tripwire
+<p align="center">
+  <img src="apps/web/src/app/apple-icon.png" width="88" alt="Tripwire logo" />
+</p>
 
-**Liquidation cover for Solana perps.**
-Set a tripwire at your liquidation price. If the price touches it before expiry, your cover pays out at settlement.
+<h1 align="center">Tripwire</h1>
 
-**[Live app (devnet)](#)** · **[2-minute demo](#)** · **[Crash Odds board](#)** · **[Resolution evidence](#)**
+<p align="center"><b>Liquidation cover for Solana perps.</b><br/>
+Set a tripwire at your liquidation price. If SOL touches it before expiry, your cover pays out.</p>
 
-> **Devnet only.** Test tokens, no real money. Built for the Solana Foundation *Perps and Prediction Markets* hackathon, December 2026.
+<p align="center">
+  <a href="https://tripwire.baronal.xyz"><b>Live app</b></a> ·
+  <a href="https://tripwire.baronal.xyz/stats">Stats</a> ·
+  <a href="https://tripwire.baronal.xyz/evidence">Resolution evidence</a> ·
+  <a href="docs/ARCHITECTURE.md">Architecture</a> ·
+  <a href="docs/RESOLUTION.md">Resolution rule</a>
+</p>
 
-<!-- GIF: buy cover in one tap → price touches barrier → payout -->
+<p align="center">
+  Built on <a href="https://predict-pm-amm.dev">PREDICT's pm-AMM</a> · settled by <a href="https://pyth.network">Pyth</a> · on Solana<br/>
+  <sub>Solana Foundation <i>Perps and Prediction Markets</i> hackathon, December 2026 · pm-AMM by PREDICT bounty</sub>
+</p>
+
+> **Devnet, test money.** Every market trades mock USDC on Solana devnet, and opening the app gives you a funded play wallet. pm-AMM runs the same program on mainnet with real USDC; Tripwire's network is a single setting (see [Mainnet](#mainnet)).
+
+<p align="center">
+  <img src="docs/img/demo.gif" width="860" alt="Demo: an 8x SOL long liquidates at $64.81; Tripwire picks the $65.56 barrier and covers $25 for $0.52" />
+</p>
+
+<p align="center"><sub>An 8× SOL long with $25 at risk liquidates at $64.81. Tripwire picks the $65.56 barrier just above it, prices the cover at $0.52, and buys it in one tap. Real devnet transaction, unedited recording.</sub></p>
 
 ---
 
 ## The problem
 
-On perps, one wick can wipe out your collateral in seconds. Liquidation cascades unwound hundreds of millions of dollars of Solana positions in 2026, and a trader today has no simple way to hedge that one risk. Stop-losses fill late in a wick. Closing the position gives up the trade.
+On perps, one wick can wipe out your collateral in seconds, and there is no simple way to hedge that one risk:
+
+- **Stop-losses** fill late in a wick, or not at all.
+- **Lower leverage** gives up the trade you actually wanted.
+- **Options** on SOL are thin on-chain, priced for professionals, and don't map to "my liquidation price".
+
+A trader's real question is simple: *"If SOL dumps to my liquidation price before tomorrow, I want to get paid."* Nothing on Solana sells that.
 
 ## What Tripwire does
 
-Tripwire turns a prediction market into insurance. Each **cover market** asks one question:
+Tripwire turns a prediction market into insurance. Every cover market asks one question:
 
-> *Will SOL touch $X before 16:00 UTC tomorrow?*
+> **Will SOL touch $65.56 before 16:00 UTC tomorrow?**
 
-If you hold a leveraged long with a liquidation price near $X, buying **YES** pays out when your position is in trouble: once the touch is confirmed, the market settles at expiry and each YES share redeems for 1 mUSDC. If the price never touches $X, you lose only the premium you paid. **Your maximum cost is known up front.**
+If you hold a SOL long that liquidates near $65.56, buying **YES** pays you exactly when your position is in trouble. Each YES share redeems for $1 once the touch is confirmed at settlement. If SOL never touches the barrier, you lose only the premium you paid. **Your worst case is known before you sign.**
 
-Tripwire does **not** prevent liquidation. It pays you when liquidation-level prices happen.
-
-## How it works
-
-1. **Enter your position:** asset, side, entry, leverage. Tripwire shows your liquidation price and what you'd lose.
-2. **Pick a cover market:** the nearest shared barrier (for example SOL −10%, expiring 16:00 UTC tomorrow). Markets are daily.
-3. **Buy cover in one tap:** the calculator shows your outcome both ways, *liquidated and covered* or *safe and premium spent*.
-4. **Settled by Pyth:** if Pyth's price touches the barrier before expiry, the market is marked *touched* (no more cover is sold) and resolves **YES** at expiry; then you redeem. Every resolution publishes its evidence, and an independent exchange feed cross-checks it.
-
-## What's inside
-
-| | |
+| You enter | Tripwire shows |
 |---|---|
-| **Cover markets** | Shared barrier ladders per asset on [PREDICT's pm-AMM](https://predict-pm-amm.dev). Liquidity pools in a few markets instead of one market per user. |
-| **Payout calculator** | Size cover against your real loss. Both outcomes are shown before you sign. |
-| **Fair-price check** | A barrier-touch model price next to the pool price, so you can see whether cover is cheap or expensive. |
-| **Crash Odds board** | The ladder prices read as the market's odds of a 5%, 10% or 15% drop. Free signal for every trader. |
-| **Resolution evidence** | Price, confidence, publish time and source for every resolved market. Bad prints are refused, not settled. |
-| **LP view** | Cover sellers see their premium earned and their risk. |
+| Long or short, entry, leverage, collateral (or **import a live Phoenix position**) | Your liquidation price, the barrier that triggers before it, the premium, and your net result both ways: *touched and liquidated* vs *never touched* |
+
+Tripwire does **not** stop liquidation. It pays you when liquidation-level prices happen.
+
+## Screenshots
+
+| Desktop | Mobile |
+|---|---|
+| <img src="docs/img/desktop.png" alt="Cover screen on desktop: live Pyth chart with barriers and liquidation line, cover ticket" /> | <img src="docs/img/mobile.png" width="300" alt="Cover screen on mobile" /> |
+
+| Cover ticket | Covered | Import from Phoenix |
+|---|---|---|
+| <img src="docs/img/ticket.png" alt="Cover ticket with premium, odds and both outcomes" /> | <img src="docs/img/covered.png" alt="Ticket after buying cover, with transaction and share links" /> | <img src="docs/img/phoenix-import.png" alt="A real Phoenix SOL short imported, with Phoenix's liquidation price and the pool capacity guard" /> |
+
+| Your positions | Live stats | Resolution evidence |
+|---|---|---|
+| <img src="docs/img/positions.png" alt="Positions tab: cover held, payout, premium paid, status" /> | <img src="docs/img/stats.png" alt="Stats page: traders, cover bought, volume, fees, payouts" /> | <img src="docs/img/evidence.png" alt="Evidence page: rule, window, running extreme, samples checked, transactions" /> |
+
+**Share card.** Every shared link previews today's live odds:
+
+<img src="docs/img/odds-card.png" width="600" alt="Share card: SOL crash and pump odds for today's ladder" />
 
 ## Try it in 60 seconds
 
-<!-- Filled in once deployed: burner wallet, faucet, buy cover, view evidence. -->
+1. Open **[tripwire.baronal.xyz](https://tripwire.baronal.xyz)**. A play wallet is created in your browser and funded with 1,000 mUSDC from PREDICT's faucet, plus a little devnet SOL for fees from Tripwire's gas sponsor. Nothing to install.
+2. Set **leverage** and **collateral**, or tap **Import my position from Phoenix** and paste any Solana wallet that trades Phoenix perps.
+3. Tripwire picks the barrier that triggers before your liquidation. Choose **Half** or **Full** payout, check both outcomes, and tap **Buy cover**.
+4. Your cover shows under **Your positions**. If SOL touches the barrier, the market resolves YES at 16:00 UTC and a **Claim** button appears.
+5. See every trade on **[/stats](https://tripwire.baronal.xyz/stats)** and every settlement decision on **[/evidence](https://tripwire.baronal.xyz/evidence)**.
 
-## How a market resolves
+Prefer your own wallet? **Connect wallet** works with Phantom, Solflare, Backpack and any wallet-standard wallet. Switch it to **devnet** first (Phantom: Settings → Developer Settings → Testnet Mode). A connected devnet wallet gets the same faucet and fee top-up.
 
-See [docs/RESOLUTION.md](docs/RESOLUTION.md) for the exact rule.
+## Features
+
+| | |
+|---|---|
+| **Cover ticket** | Position in → liquidation price → recommended barrier → premium → both outcomes → one-tap buy. Exact quotes from pm-AMM's own math, 2% fee and slippage included. |
+| **Live chart** | Pyth SOL/USD since the ladder opened, with every barrier, its odds and your liquidation price drawn on it. Tap a barrier to load it. |
+| **Cover ladder** | Daily barriers at ±5%, ±10% and ±15% from the opening price. Crash barriers cover longs, pump barriers cover shorts. Shared markets, so liquidity pools in six places instead of one market per user. |
+| **Fair-price check** | A barrier-touch model price beside the pool price, labelled *cheap*, *fair* or *expensive*, so you can see when cover is overpriced. |
+| **Phoenix import** | Reads a wallet's live [Phoenix](https://phoenix.trade) perps positions (read-only) and fills the ticket with **Phoenix's own liquidation price**. |
+| **Pool capacity guard** | Works out the largest payout a pool can price sensibly and offers it as *Max*. Never quotes a premium that would mostly pay for slippage. |
+| **Touch lock** | The app stops selling cover the minute a Pyth sample touches a barrier, without waiting for the keeper. |
+| **Two wallets** | A zero-install play wallet (PREDICT's burner kit) or your own wallet via wallet-standard. |
+| **Positions and claims** | Cover held, payout, premium paid, status, and a claim button once a market pays out. |
+| **Public stats** | Traders, cover bought, volume, fees and payouts, indexed from the chain. Tripwire's own wallets are excluded and the page says how many trades it left out. |
+| **Resolution evidence** | For every market: the rule, the window, the touching print or the window's extreme, samples checked, and the create and resolve transactions. |
+| **Live share card** | Each day's crash and pump odds as the link-preview image, plus "Share odds" and "Share my cover" posts. |
+
+## How a market works
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> Open: keeper creates ladder<br/>16:10 UTC, priced at the model
+    Open --> Touched: Pyth sample at/beyond barrier<br/>(app stops selling cover)
+    Open --> ResolvedNO: window ends untouched<br/>and Coinbase cross-check agrees
+    Open --> Held: data gap or<br/>cross-check disagrees
+    Touched --> ResolvedYES: after 16:00 UTC expiry
+    Held --> ResolvedYES: reviewed
+    Held --> ResolvedNO: reviewed
+    ResolvedYES --> [*]: holders claim $1 per YES
+    ResolvedNO --> [*]: keeper reclaims LP seed
+```
+
+1. **Create.** Every day at 16:10 UTC the keeper reads the latest Pyth price and 24 hours of realized volatility, then opens six pm-AMM markets expiring 16:00 UTC the next day. Each pool **opens at the model's fair price**, not 50%, and the nearest barriers get the deepest seed (500 / 250 / 100 mUSDC).
+2. **Watch.** The sampler reads Pyth's on-chain SOL/USD price every minute. The keeper checks every 10 minutes and marks touched markets. The app checks every sample and locks buying immediately.
+3. **Settle.** Two minutes after expiry the keeper resolves each market from the samples, cross-checked against Coinbase 1-minute candles. A cross-check can **hold** a market for review but can never settle one. The full decision is published on [/evidence](https://tripwire.baronal.xyz/evidence).
+4. **Pay.** YES holders claim $1 per share. The keeper reclaims the remaining LP seed, which funds the next day's ladder.
+
+Full rule: [docs/RESOLUTION.md](docs/RESOLUTION.md).
+
+## Pricing
+
+The *model* price of each barrier is the probability that SOL's running minimum (or maximum) reaches it before expiry. It assumes log-normal price moves with volatility σ from the last 24 hours of Pyth samples (reflection principle, closed form). A Broadie–Glasserman continuity correction accounts for the market settling on one-minute samples, not a continuous price. Implemented and tested in [`packages/core/src/barrier.ts`](packages/core/src/barrier.ts).
+
+The *market* price is whatever pm-AMM's pool says. Tripwire shows both and never overrides the pool. The model only decides where a pool opens and labels cover as cheap or expensive.
 
 ## Architecture
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+```mermaid
+flowchart LR
+    subgraph User
+      T([Trader])
+    end
+    subgraph Web["apps/web · Next.js on Vercel"]
+      UI[Cover · Stats · Evidence]
+      GAS["/api/gas<br/>devnet fee top-up"]
+      IMP["/api/import/phoenix"]
+      OG["/opengraph-image<br/>live odds card"]
+    end
+    subgraph Chain["Solana"]
+      PM[(pm-AMM program<br/>devnet)]
+      PY[(Pyth price accounts<br/>mainnet, read-only)]
+    end
+    subgraph Jobs
+      S[apps/sampler<br/>Cloudflare Worker<br/>every minute]
+      K[apps/keeper<br/>GitHub Actions<br/>every 10 min + daily]
+    end
+    DB[(Supabase<br/>markets · price_samples<br/>trades · trade_stats)]
+    PX[Phoenix perps API]
+    CB[Coinbase candles<br/>cross-check]
 
-## Limitations
+    T --> UI
+    UI -- buy / claim --> PM
+    UI -- reads --> DB
+    UI --> IMP --> PX
+    UI --> GAS
+    S -- reads --> PY
+    S -- writes samples --> DB
+    K -- create · resolve · reclaim --> PM
+    K -- samples in, evidence and trades out --> DB
+    K -- cross-check --> CB
+    OG -- reads --> DB
+    OG -- reads --> PM
+```
 
-<!-- Honest list, written at submission: devnet liquidity seeded by us, keeper is a trusted resolver, model assumptions. -->
+| Part | What it does |
+|---|---|
+| [`packages/core`](packages/core) | Pure TypeScript, no network, 26 tests: liquidation price, barrier-touch pricing, ladder construction, cover planning, resolution rule. |
+| [`apps/web`](apps/web) | Next.js on Vercel. Play wallet (PREDICT's burner kit) and wallet-standard wallets; exact pm-AMM quotes; Phoenix import; gas top-up; live share card. |
+| [`apps/sampler`](apps/sampler) | Cloudflare Worker cron. Reads Pyth Push Oracle accounts on mainnet (checks they're owned by the Pyth Receiver, reads two shards, keeps the newest verified update) and stores one sample per asset per minute. |
+| [`apps/keeper`](apps/keeper) | Node scripts on GitHub Actions. The only place that signs: ladder creation, touch marking, resolution with evidence, LP seed reclaim, trade indexing. Refuses to run unless the RPC's genesis hash is devnet's. |
+| [`supabase/`](supabase) | Schema and migrations. Public read-only access for the app; writes only from the sampler and keeper. |
+
+More, including the design decisions: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Why Solana
+
+- **The price is already on-chain.** Pyth publishes SOL/USD to Solana accounts that anyone can read and verify. Settlement needs no API key and no off-chain oracle Tripwire controls.
+- **The perps are on Solana.** Phoenix, Jupiter and Drift positions live on the same chain as the cover, so Tripwire can read a trader's real position and real liquidation price.
+- **Cheap enough to insure small positions.** A $0.52 premium only makes sense when the transaction costs a fraction of a cent.
+- **pm-AMM** gives binary markets with a pool built for prediction-market prices, and it's the same program on devnet and mainnet.
+
+## Known limits
+
+Stated plainly, because they matter:
+
+- **Pays at expiry, not at the touch.** pm-AMM markets resolve only after they end, so a morning touch pays at 16:00 UTC.
+- **Touched pools stay tradable on-chain.** The app stops selling cover on a touched market, but anyone calling the program directly can still buy YES that has effectively won until expiry, at the liquidity providers' cost. Daily expiries keep that window short. Early resolution or a trading halt would close it; that's an open question for PREDICT.
+- **Trusted resolver.** On pm-AMM the market creator resolves. Tripwire's keeper does, and every decision is published with its evidence.
+- **One-minute samples.** A wick that lives between two samples can be missed. The Coinbase cross-check catches that case and holds the market instead of settling it.
+- **Pool depth caps cover size.** Pools are seeded with hundreds of mUSDC, so cover beyond a few hundred dollars per barrier gets expensive. The capacity guard says so instead of quoting it.
+- **Liquidation price is estimated** (isolated margin, 1% maintenance) unless you import a Phoenix position, which uses Phoenix's own number.
+- **SOL only**, one daily expiry. ETH and BTC were cut to keep liquidity concentrated.
+
+## Traction
+
+Live numbers, indexed from the chain: **[tripwire.baronal.xyz/stats](https://tripwire.baronal.xyz/stats)**. Our own wallets (keeper, gas sponsor, test and demo wallets) are listed in [`apps/keeper/src/index-trades.ts`](apps/keeper/src/index-trades.ts) and excluded from every number.
+
+## Mainnet
+
+pm-AMM's program ID is the same on mainnet. Tripwire switches with one setting (`NEXT_PUBLIC_CLUSTER=mainnet` selects the mainnet RPC and real USDC mint). On mainnet the play wallet is refused by design, so only connected wallets can trade. Going live waits on two things: an answer from PREDICT on early resolution, and deeper pools.
+
+## Run it locally
+
+```bash
+pnpm install
+pnpm test            # 26 core tests
+pnpm typecheck
+
+# web app (reads the live devnet markets; works with no env vars)
+cd apps/web && pnpm dev
+
+# keeper tasks (devnet; need Supabase service key and a keypair, see .env.example)
+cd apps/keeper && pnpm resolve        # mark touches, resolve, reclaim seed
+cd apps/keeper && pnpm create-ladder  # today's ladder
+cd apps/keeper && pnpm index-trades   # trades into Supabase for /stats
+```
+
+Deployments: `apps/web` on Vercel from `main`; `apps/sampler` via the *Deploy sampler* workflow; the keeper on the *Keeper* workflow (every 10 minutes, plus daily ladder runs at 16:10, 17:15 and 18:15 UTC).
 
 ## Built before vs during the hackathon
 
@@ -72,7 +235,23 @@ The hackathon opened on 1 Dec 2026. Some of this repo was written before then, a
 
 It was committed in one batch when the hackathon opened, so the commit dates don't show when it was written.
 
-**During the hackathon:** every commit after `00121b3`. That covers the web app, the live markets and their resolutions, the stats and evidence pages, and everything else listed in the submission.
+**During the hackathon** (every commit after `00121b3`):
+
+- The whole web app: cover ticket, live chart, ladder, long and short cover, positions and claims, play wallet and wallet-standard wallets, gas top-up
+- Phoenix position import and the pool capacity guard
+- The live markets on devnet, their daily ladders and resolutions
+- Trade indexer, `/stats` and `/evidence`
+- Live share card and share links
+- Keeper changes: upside ladder, demand-weighted seeds, per-rung duplicate protection, faucet top-up, fill runs, resolve-before-create ordering
+
+## Credits
+
+- [PREDICT](https://predict-pm-amm.dev): the pm-AMM program, SDK, burner-wallet kit and exact-quote helpers (adapted in `apps/web/src/lib/pm`)
+- [Pyth](https://pyth.network): on-chain SOL/USD
+- [Phoenix](https://phoenix.trade): public perps API used for position import
+- Layout inspired by Kalshi's short-duration crypto markets, Polymarket's market page and Nexus Mutual's buy-cover flow
+
+Built by [@0xBaqi](https://x.com/0xBaqi) under Baronal Labs.
 
 ## License
 

@@ -4,8 +4,8 @@ Every cover market resolves by this rule. The rule is fixed when the market is c
 
 ## Market definition
 
-- **Asset:** a Pyth price feed (SOL/USD, ETH/USD, BTC/USD).
-- **Barrier `B`:** set at creation as a percentage below (or above, for short cover) the Pyth reference price at open.
+- **Asset:** a Pyth price feed. Live markets are SOL/USD; ETH/USD and BTC/USD are sampled and supported by the rule.
+- **Barrier `B`:** set at creation as ±5%, ±10% or ±15% from the Pyth reference price at open. Below covers longs, above covers shorts.
 - **Window:** from market open to `endTs`. Ladders are daily and expire at 16:00 UTC.
 - **Name format (≤ 64 bytes, pm-AMM limit):** `TW:SOL<=142.50:2026-12-05T16:00Z`
 
@@ -26,12 +26,15 @@ Every cover market resolves by this rule. The rule is fixed when the market is c
 
 ## Timing
 
-pm-AMM markets can only be resolved by their creator after `endTs`. So a touch on Tuesday morning pays at Tuesday's 16:00 UTC settlement, not instantly. As soon as the keeper sees a touching sample (it checks every 10 minutes) the market is marked **touched** and the app stops selling cover on it. The market itself stays tradable on-chain until expiry, so anyone trading it directly can still buy YES that has effectively already won; liquidity providers bear that cost. Daily expiries keep the exposure short.
+pm-AMM markets can only be resolved by their creator after `endTs`. So a touch on Tuesday morning pays at Tuesday's 16:00 UTC settlement, not instantly. The app stops selling cover on a market the minute a sample touches its barrier, and the keeper marks it **touched** on its next 10-minute pass. The market itself stays tradable on-chain until expiry, so anyone trading it directly can still buy YES that has effectively already won; liquidity providers bear that cost. Daily expiries keep the exposure short.
+
+## Evidence record
+
+Every resolution stores the touching print (or the window's extreme), its confidence and publish time, the number of samples and cross-check candles examined, the config used, and the resolve transaction signature. Anyone can read it on [/evidence](https://tripwire.baronal.xyz/evidence) or in the `markets.evidence` column.
 
 ## Known limit
 
 Samples are one per minute, so a touch that lives entirely between two samples can be missed. The cross-check exists to catch exactly that case and hold the market.
-- Every resolution stores: the touching print (or the window minimum), its confidence, publish time, source, and the resolve transaction signature.
 
 ## Trust model
 
