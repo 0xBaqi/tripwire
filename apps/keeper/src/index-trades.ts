@@ -3,7 +3,7 @@
 //
 // Each swap is read from token balance changes: the trader's mUSDC and
 // YES/NO deltas, and the 2% fee as the DAO's plus the creator's mUSDC gain.
-import { PublicKey, type ParsedTransactionWithMeta } from "@solana/web3.js";
+import { Connection, PublicKey, type ParsedTransactionWithMeta } from "@solana/web3.js";
 import { PROTOCOL_DAO } from "@pm-amm/sdk";
 import { devnetClient } from "./env";
 import { insertTrades, marketsWhere, tradeSignatures, type TradeRow } from "./db";
@@ -87,7 +87,11 @@ export function parseTrade(
 }
 
 async function main() {
-  const { conn, keypair, client } = await devnetClient();
+  const { keypair, client } = await devnetClient();
+  // Transaction history needs an archival node. OrbitFlare's devnet endpoint
+  // refuses getSignaturesForAddress ("Transaction history is not available"),
+  // so history is read from the public devnet RPC. Read-only, nothing signed.
+  const conn = new Connection(process.env.HISTORY_RPC_URL || "https://api.devnet.solana.com", "confirmed");
   const internal = new Set([...INTERNAL, keypair.publicKey.toBase58()]);
   const now = Math.floor(Date.now() / 1000);
   const markets = await marketsWhere(`end_ts=gte.${now - 4 * 86_400}`);
