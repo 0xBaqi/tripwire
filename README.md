@@ -63,7 +63,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 The hackathon opened on 1 Dec 2026. Some of this repo was written before then, and only work built during the hackathon is meant to be judged, so here is the line.
 
-**Before 1 Dec** (everything up to the [`pre-hackathon`](../../tree/pre-hackathon) tag):
+**Before 1 Dec** (everything on the [`pre-hackathon`](../../tree/pre-hackathon) branch, commit `00121b3`):
 
 - `packages/core`: barrier-touch pricing, ladder, cover planning and resolution rules, with tests
 - `apps/sampler`: the Pyth reader on Cloudflare Workers, including two fixes found in pre-launch testing (Receiver owner check, shard fallback)
@@ -72,7 +72,7 @@ The hackathon opened on 1 Dec 2026. Some of this repo was written before then, a
 
 It was committed in one batch when the hackathon opened, so the commit dates don't show when it was written.
 
-**During the hackathon:** every commit after the `pre-hackathon` tag. That covers the web app, the live markets and their resolutions, the stats and evidence pages, and everything else listed in the submission.
+**During the hackathon:** every commit after `00121b3`. That covers the web app, the live markets and their resolutions, the stats and evidence pages, and everything else listed in the submission.
 
 ## License
 
