@@ -110,10 +110,14 @@ export function CoverApp() {
       return null;
     }
   }, [chosen, collateral, payout]);
-  // An imported position bigger than the pool starts on the largest sensible cover.
+  // Until the user picks a size, cover defaults to Full, or to the most the pool can
+  // price when Full is too big, so the ticket never opens on a disabled button.
+  const [sizePicked, setSizePicked] = useState(false);
   useEffect(() => {
-    if (imported && fullTooBig && coverF === 1) setCoverF("max");
-  }, [imported, fullTooBig, coverF]);
+    if (sizePicked) return;
+    if (fullTooBig && coverF === 1) setCoverF("max");
+    else if (!fullTooBig && coverF === "max") setCoverF(1);
+  }, [sizePicked, fullTooBig, coverF]);
   const overCap = !!order && chosen?.poolPrice != null && order.avgCost > costCap(chosen.poolPrice);
   // Liquidation far beyond the barrier: cover pays on a much smaller move.
   const farLiq = !!chosen && liq != null && spot != null && Math.abs(distancePct(spot.price, liq)) > 2.5 * Math.abs(distancePct(spot.price, chosen.row.barrier));
@@ -370,12 +374,12 @@ export function CoverApp() {
                   <span className="flabel" id="payout-label">Payout if touched</span>
                   <div className="seg">
                     {COVER_LEVELS.map((c) => (
-                      <button key={c.f} className={coverF === c.f ? "on" : ""} onClick={() => setCoverF(c.f)}>
+                      <button key={c.f} className={coverF === c.f ? "on" : ""} onClick={() => (setCoverF(c.f), setSizePicked(true))}>
                         {c.label} · {usd(collateral * c.f, 0)}
                       </button>
                     ))}
                     {fullTooBig && capacity! > 0 && (
-                      <button className={coverF === "max" ? "on" : ""} onClick={() => setCoverF("max")}>
+                      <button className={coverF === "max" ? "on" : ""} onClick={() => (setCoverF("max"), setSizePicked(true))}>
                         Max · {usd(capacity!, 0)}
                       </button>
                     )}
