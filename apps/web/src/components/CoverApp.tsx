@@ -386,9 +386,10 @@ export function CoverApp() {
                   </div>
                 </div>
                 {fullTooBig && (
-                  <p className="warn sm">
-                    This pool is too thin for {coverF === "max" ? "full" : "this much"} cover. Up to {usd(capacity ?? 0, 0)} of payout prices sensibly; past
-                    that you'd mostly pay for slippage.
+                  <p className={coverF === "max" ? "note sm" : "warn sm"}>
+                    {coverF === "max"
+                      ? `Sized to ${usd(capacity ?? 0, 0)}, the most this pool prices sensibly. Larger cover would mostly pay for slippage.`
+                      : `Too big for this pool. Up to ${usd(capacity ?? 0, 0)} of payout prices sensibly; past that you'd mostly pay for slippage.`}
                   </p>
                 )}
                 {farLiq && (
