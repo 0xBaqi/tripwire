@@ -241,3 +241,22 @@ details pre { margin: 8px 0 0; font: 12px/1.5 var(--mono); white-space: pre-wrap
 .imported { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 10px; background: #17122a;
   border: 1px solid #3b2f6b; font-size: 13px; }
 .imported strong { font-family: var(--mono); color: var(--red); }
+
+/* Review step, header links, labels (Dec 2) */
+.labelrow { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.labelrow label { font-size: 13px; color: var(--muted); }
+.flabel { font-size: 13px; color: var(--muted); }
+.headlinks { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 12px 0 0; font-weight: 600; font-size: 14px; }
+.headlinks a { padding: 6px 0; }
+.review { display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--accent); border-radius: 12px; padding: 14px; background: #1a1009; }
+.review ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; line-height: 1.45; }
+.review strong { color: var(--text); }
+.review .row2 { grid-template-columns: 1fr 2fr; }
+.ghost { background: none; color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 14px; font-weight: 600; }
+.tabs button { flex: 1; min-height: 44px; }
+/* Tap targets: at least ~40px on touch screens. */
+@media (pointer: coarse), (max-width: 560px) {
+  .link { min-height: 40px; padding: 0 6px; font-size: 14px; }
+  .chip-btn, .small, .seg button { min-height: 40px; }
+  .tabs button { padding: 8px 6px; }
+}

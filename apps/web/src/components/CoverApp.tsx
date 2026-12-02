@@ -57,7 +57,10 @@ export function CoverApp() {
   const [side, setSide] = useState<Side>("long");
   const [entryText, setEntryText] = useState<string | null>(null);
   const [leverage, setLeverage] = useState(10);
-  const [collateral, setCollateral] = useState(50);
+  // Kept as text so a bad value stays visible and gets an explanation instead of silently becoming 0.
+  const [collateralText, setCollateralText] = useState("50");
+  const collateral = Number(collateralText);
+  const [review, setReview] = useState(false);
   const [coverF, setCoverF] = useState<number | "max">(1);
   const [picked, setPicked] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -117,6 +120,14 @@ export function CoverApp() {
 
   const canAfford = !!order && !!wallet.balances && wallet.balances.usdc >= order.premium;
   const verdict = chosen?.poolPrice != null && chosen.fairPrice != null ? priceVerdict(chosen.poolPrice, chosen.fairPrice) : null;
+  const inputError = !(entry > 0)
+    ? "Enter an entry price above $0 to estimate your liquidation."
+    : !Number.isFinite(collateral) || collateral <= 0
+      ? "Enter collateral above $0 (numbers only) to price cover."
+      : null;
+
+  // Any change to what's being bought sends the user back to the ticket.
+  useEffect(() => setReview(false), [chosen?.row.market_pda, payout, side]);
 
   const applyImport = (p: ImportedPosition) => {
     // Cross-margin venue: the money at risk is the loss between entry and
@@ -126,7 +137,7 @@ export function CoverApp() {
     setCoverF(1);
     setSide(p.side);
     setEntryText(p.entry.toFixed(2));
-    setCollateral(Math.max(1, Math.round(loss)));
+    setCollateralText(String(Math.max(1, Math.round(loss))));
     setLeverage(Math.min(50, Math.max(2, Math.round(p.notionalUsd / Math.max(loss, 1)))));
     setPicked(null);
     setNotice(null);
@@ -142,6 +153,7 @@ export function CoverApp() {
 
   const buy = useCallback(async () => {
     if (!wallet.client || !chosen || !order) return;
+    setReview(false);
     setBusy(true);
     setNotice(null);
     try {
@@ -151,7 +163,7 @@ export function CoverApp() {
         text: `Covered: ${order.shares.toFixed(2)} YES for ${usd(order.premium)}.`,
         sig,
         share: tweet(
-          `Covered my SOL ${side}'s liquidation on Tripwire: ${usd(order.premium)} buys ${usd(order.shares, 0)} if SOL touches ${usd(chosen.row.barrier)} before ${new Date(chosen.row.end_ts * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}. Settled by Pyth, on PREDICT's pm-AMM.`,
+          `Bought liquidation cover for a SOL ${side} on Tripwire (devnet): ${usd(order.premium)} pays ${usd(order.shares, 0)} at expiry if SOL touches ${usd(chosen.row.barrier)} before ${new Date(chosen.row.end_ts * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}. Settled by Pyth, on PREDICT's pm-AMM.`,
         ),
       });
       setTab("positions");
@@ -177,7 +189,7 @@ export function CoverApp() {
           <h1>
             {liq && entry > 0 ? (
               <>
-                Your SOL {side} liquidates at <em>{usd(liq)}</em>.
+                {imported ? `Your Phoenix SOL ${side}` : `A ${leverage}× SOL ${side} from ${usd(entry)}`} liquidates at <em>{usd(liq)}</em>.
                 {order && chosen && !overCap ? (
                   <>
                     {" "}
@@ -189,7 +201,17 @@ export function CoverApp() {
               <>Set a tripwire at your liquidation price.</>
             )}
           </h1>
-          <p className="sub">If Pyth's SOL price touches your barrier before expiry, each YES share pays $1. If it doesn't, you lose only the premium.</p>
+          <p className="sub">
+            Tripwire doesn't stop a liquidation. It pays you when one would happen: if Pyth's SOL price touches your barrier before expiry, each share
+            pays $1 at the 16:00 UTC settlement. If it doesn't, you lose only the premium.
+          </p>
+          <p className="headlinks">
+            <a href="/tripwire-demo.mp4" target="_blank" rel="noreferrer">
+              ▶ Watch the 2:43 demo
+            </a>
+            <a href="#how">How it works</a>
+            <a href="/evidence">Settlement evidence</a>
+          </p>
         </section>
 
         <section className="statstrip">
@@ -211,7 +233,7 @@ export function CoverApp() {
             </small>
           </div>
           <div>
-            <span>Your liquidation</span>
+            <span>{imported ? "Phoenix liquidation" : "Liquidation (est.)"}</span>
             <strong className={liq ? "red" : ""}>{liq ? usd(liq) : "—"}</strong>
             <small>{liq && spot ? `${signedPct(distancePct(spot.price, liq))} from spot` : "enter a position"}</small>
           </div>
@@ -252,19 +274,33 @@ export function CoverApp() {
 
             <div className="row2">
               <div className="field">
-                <label htmlFor="entry">
-                  Entry {spot && entryText === null && <span className="muted">· live</span>}
+                <div className="labelrow">
+                  <label htmlFor="entry">
+                    Entry price (USD) {spot && entryText === null && <span className="muted">· live</span>}
+                  </label>
                   {entryText !== null && (
                     <button className="link" onClick={() => (setEntryText(null), clearImport())}>
-                      · use spot
+                      use spot
                     </button>
                   )}
-                </label>
-                <input id="entry" inputMode="decimal" value={entryText ?? (spot ? spot.price.toFixed(2) : "")} onChange={(e) => (setEntryText(e.target.value), clearImport())} />
+                </div>
+                <input
+                  id="entry"
+                  inputMode="decimal"
+                  aria-invalid={!(entry > 0)}
+                  value={entryText ?? (spot ? spot.price.toFixed(2) : "")}
+                  onChange={(e) => (setEntryText(e.target.value), clearImport())}
+                />
               </div>
               <div className="field">
                 <label htmlFor="col">{imported ? "At risk (USD)" : "Collateral (USD)"}</label>
-                <input id="col" inputMode="decimal" value={collateral} onChange={(e) => setCollateral(Math.max(0, Number(e.target.value) || 0))} />
+                <input
+                  id="col"
+                  inputMode="decimal"
+                  aria-invalid={!(collateral > 0)}
+                  value={collateralText}
+                  onChange={(e) => setCollateralText(e.target.value)}
+                />
               </div>
             </div>
             <div className="field">
@@ -272,13 +308,25 @@ export function CoverApp() {
                 Leverage <strong>{leverage}×</strong>
                 {liq && <span className="muted"> · liquidates at {usd(liq)}{imported ? " (Phoenix)" : ""}</span>}
               </label>
-              <input id="lev" type="range" min={2} max={50} value={leverage} onChange={(e) => (setLeverage(Number(e.target.value)), clearImport())} />
+              <input
+                id="lev"
+                type="range"
+                min={2}
+                max={50}
+                value={leverage}
+                aria-valuetext={`${leverage} times`}
+                onChange={(e) => (setLeverage(Number(e.target.value)), clearImport())}
+              />
             </div>
 
             <hr />
 
             {!loaded ? (
               <p className="muted">Loading markets…</p>
+            ) : inputError ? (
+              <p className="warn" role="alert">
+                {inputError}
+              </p>
             ) : rec?.kind === "none" && !manual ? (
               <p className="muted">{rec.reason}</p>
             ) : rec?.kind === "too-close" && !manual ? (
@@ -286,18 +334,31 @@ export function CoverApp() {
                 Your liquidation ({usd(rec.liq)}) is closer than the nearest barrier ({usd(rec.nearest.row.barrier)}), so you'd be liquidated before cover
                 triggers. Lower your leverage, or pick a barrier on the chart as partial protection.
               </p>
+            ) : rec?.kind === "overpriced" && !manual ? (
+              <p className="warn">
+                No good default right now. Every barrier before your liquidation trades far above the model: {usd(rec.nearest.row.barrier)} costs{" "}
+                {pct(rec.nearest.poolPrice ?? 0)} against a {pct(rec.nearest.fairPrice ?? 0)} model, because earlier buys moved its thin pool and pool prices don't
+                fall as expiry nears. Pick it on the ladder if you still want it, or wait for the next ladder after 16:00 UTC.
+              </p>
             ) : chosen && order ? (
               <>
                 <div className="q">
                   Will SOL touch <strong>{usd(chosen.row.barrier)}</strong> by {new Date(chosen.row.end_ts * 1000).toUTCString().slice(17, 22)} UTC{" "}
                   {new Date(chosen.row.end_ts * 1000).toUTCString().slice(5, 11)}?
                   <div className="muted sm">
-                    {spot && signedPct(distancePct(spot.price, chosen.row.barrier))} from spot · {manual ? "your pick" : "nearest barrier before your liquidation"}
+                    {spot && signedPct(distancePct(spot.price, chosen.row.barrier))} from spot ·{" "}
+                    {manual ? "your pick" : rec?.kind === "rung" && rec.skipped ? "best-priced barrier before your liquidation" : "nearest barrier before your liquidation"}
                   </div>
                 </div>
+                {!manual && rec?.kind === "rung" && rec.skipped && (
+                  <p className="muted sm">
+                    Skipped {usd(rec.skipped.row.barrier)}: its pool trades at {pct(rec.skipped.poolPrice ?? 0)} against a {pct(rec.skipped.fairPrice ?? 0)} model.
+                    You can still pick it on the ladder.
+                  </p>
+                )}
 
-                <div className="field">
-                  <label>Payout if touched</label>
+                <div className="field" role="group" aria-labelledby="payout-label">
+                  <span className="flabel" id="payout-label">Payout if touched</span>
                   <div className="seg">
                     {COVER_LEVELS.map((c) => (
                       <button key={c.f} className={coverF === c.f ? "on" : ""} onClick={() => setCoverF(c.f)}>
@@ -341,6 +402,12 @@ export function CoverApp() {
                     </dd>
                   </div>
                 </dl>
+                {verdict === "expensive" && (
+                  <p className="warn sm">
+                    The market prices this touch well above the model. Pool prices only move when someone trades, while the model's odds fall as expiry
+                    nears, so a thin pool that was bought into stays high. You'd pay the market price, not the model's.
+                  </p>
+                )}
 
                 <div className="outcomes">
                   <div className="out bad">
@@ -355,19 +422,47 @@ export function CoverApp() {
                   </div>
                 </div>
 
-                <button className="cta" disabled={busy || wallet.status !== "ready" || !canAfford || overCap} onClick={buy}>
-                  {busy
-                    ? "Buying cover…"
-                    : wallet.status !== "ready"
-                      ? "Setting up wallet…"
-                      : overCap
-                      ? "Too large for this pool"
-                      : !canAfford
-                        ? `Not enough ${CLUSTER.usdcSymbol}`
-                        : `Buy cover · ${usd(order.premium)}`}
-                </button>
-                <p className="fine">Includes pm-AMM's 2% fee and up to 1% slippage. Pays at expiry once the touch is confirmed.</p>
+                {review ? (
+                  <div className="review" role="group" aria-labelledby="review-title">
+                    <strong id="review-title">Check before you sign</strong>
+                    <ul>
+                      <li>
+                        You pay <strong>{usd(order.premium)}</strong> {CLUSTER.usdcSymbol} now from {wallet.kind === "wallet" ? "your wallet" : "the Play wallet"}, for{" "}
+                        {order.shares.toFixed(2)} YES shares.
+                      </li>
+                      <li>
+                        If SOL {chosen.row.direction === "down" ? "falls to" : "rises to"} {usd(chosen.row.barrier)} before{" "}
+                        {new Date(chosen.row.end_ts * 1000).toUTCString().slice(5, 22)} UTC, you claim <strong>{usd(order.shares)}</strong> after settlement.
+                      </li>
+                      <li>If it never touches, the {usd(order.premium)} is gone.</li>
+                      <li>This doesn't close or protect your perp position. It pays at expiry, not at the touch.</li>
+                    </ul>
+                    <div className="row2">
+                      <button className="ghost" onClick={() => setReview(false)}>
+                        Back
+                      </button>
+                      <button className="cta" disabled={busy} onClick={buy}>
+                        Confirm &amp; sign · {usd(order.premium)}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button className="cta" disabled={busy || wallet.status !== "ready" || !canAfford || overCap} onClick={() => setReview(true)}>
+                    {busy
+                      ? "Buying cover…"
+                      : wallet.status !== "ready"
+                        ? "Setting up wallet…"
+                        : overCap
+                          ? "Too large for this pool"
+                          : !canAfford
+                            ? `Not enough ${CLUSTER.usdcSymbol}`
+                            : `Review cover · ${usd(order.premium)}`}
+                  </button>
+                )}
+                <p className="fine">Includes pm-AMM's 2% fee and up to 1% slippage. Nothing is signed until you confirm.</p>
               </>
+            ) : chosen ? (
+              <p className="muted">This pool can't price that much cover right now. Try Half, or a different barrier.</p>
             ) : (
               <p className="muted">Pick a barrier on the chart or the ladder.</p>
             )}
@@ -398,10 +493,10 @@ export function CoverApp() {
         </section>
 
         <section className="card">
-          <div className="tabs">
+          <div className="tabs" role="tablist">
             {(["positions", "activity", "rules"] as const).map((t) => (
-              <button key={t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>
-                {t === "positions" ? "Your positions" : t === "activity" ? "Recent activity" : "Rules"}
+              <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>
+                {t === "positions" ? "Positions" : t === "activity" ? "Activity" : "Rules"}
               </button>
             ))}
           </div>
@@ -410,7 +505,7 @@ export function CoverApp() {
           {tab === "rules" && <Rules />}
         </section>
 
-        <section className="how">
+        <section className="how" id="how">
           <div className="step">
             <span className="num">01</span>
             <h3>Enter your position</h3>
@@ -418,13 +513,13 @@ export function CoverApp() {
           </div>
           <div className="step">
             <span className="num">02</span>
-            <h3>Buy cover in one tap</h3>
-            <p>YES on the nearest barrier your price must cross before liquidation. Your cost is fixed up front, and both outcomes are shown before you sign.</p>
+            <h3>Review, then sign</h3>
+            <p>Tripwire picks the best-priced barrier your price must cross before liquidation. A review step shows the premium and both outcomes before anything is signed.</p>
           </div>
           <div className="step">
             <span className="num">03</span>
             <h3>Settled by Pyth</h3>
-            <p>Pyth's on-chain SOL price is read every minute. A touch closes the market to new cover, and it pays at expiry.</p>
+            <p>Pyth's on-chain SOL price is read every minute. A touch closes the market to new cover; the keeper resolves at 16:00 UTC, publishes the evidence, and YES holders claim.</p>
           </div>
         </section>
       </main>
@@ -436,10 +531,10 @@ export function CoverApp() {
 
 function oddsText(rungs: Rung[]): string {
   const day = new Date(Math.min(...rungs.map((r) => r.row.end_ts)) * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-  const line = (r: Rung) => `${r.row.direction === "down" ? "≤" : "≥"} ${usd(r.row.barrier)}: ${r.poolPrice != null ? pct(r.poolPrice) : "—"}`;
+  const line = (r: Rung) => `${r.row.direction === "down" ? "Long cover, SOL ≤" : "Short cover, SOL ≥"} ${usd(r.row.barrier)}: ${r.poolPrice != null ? cents(r.poolPrice) : "—"} per $1`;
   const up = rungs.filter((r) => r.row.direction === "up").sort((a, b) => a.row.barrier - b.row.barrier);
   const down = rungs.filter((r) => r.row.direction === "down").sort((a, b) => b.row.barrier - a.row.barrier);
-  return [`SOL crash & pump odds by ${day}, 16:00 UTC (live pm-AMM markets):`, ...up.slice(0, 2).map(line), ...down.slice(0, 2).map(line), "", "Cover your liquidation:"].join("\n");
+  return [`What liquidation cover costs on SOL until ${day}, 16:00 UTC (live pm-AMM pools, devnet):`, ...up.slice(0, 2).map(line), ...down.slice(0, 2).map(line), "", "Pays at expiry if Pyth's price touches the barrier. Doesn't stop liquidation."].join("\n");
 }
 
 /** Kalshi-style ladder: pump barriers above, the live price, crash barriers below. */

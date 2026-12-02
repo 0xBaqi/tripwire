@@ -60,7 +60,7 @@ export function ImportPanel({ defaultWallet, onPick }: { defaultWallet: string |
           if (wallet.trim()) load(wallet);
         }}
       >
-        <input placeholder="Solana wallet address" value={wallet} onChange={(e) => setWallet(e.target.value)} spellCheck={false} />
+        <input aria-label="Phoenix wallet address" placeholder="Solana wallet address" value={wallet} onChange={(e) => setWallet(e.target.value)} spellCheck={false} />
         <button className="small" disabled={loading || !wallet.trim()}>
           {loading ? "…" : "Load"}
         </button>

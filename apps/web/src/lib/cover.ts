@@ -1,6 +1,6 @@
 // Turn a position into a concrete cover order on a pm-AMM pool.
 import type { MarketAccount } from "@pm-amm/sdk";
-import { liquidationPrice, type Position } from "@tripwire/core";
+import { liquidationPrice, priceVerdict, type Position } from "@tripwire/core";
 import { quoteSwap, type SwapQuote } from "./pm/pm-amm-helpers";
 import type { Rung } from "./useTripwire";
 
@@ -48,14 +48,21 @@ export function orderForPayout(m: MarketAccount, payout: number, collateral: num
 }
 
 export type Recommendation =
-  | { kind: "rung"; rung: Rung; liq: number }
+  | { kind: "rung"; rung: Rung; liq: number; /** A closer barrier was skipped because its pool trades well above the model. */ skipped?: Rung }
   | { kind: "too-close"; liq: number; nearest: Rung } // liquidation before the first barrier
+  | { kind: "overpriced"; liq: number; nearest: Rung } // every usable barrier trades far above the model
   | { kind: "none"; liq: number | null; reason: string };
 
 /**
  * Pick the barrier that is touched no later than liquidation and as close to
  * it as possible. Longs use downside barriers at or above the liquidation
  * price; shorts use upside barriers at or below it.
+ *
+ * Pool prices only move when someone trades, while the model's odds decay
+ * toward zero as expiry nears, so a pool can drift far above fair value. The
+ * default skips such a pool for the next barrier that still prices near the
+ * model. If every candidate is overpriced there is no default: the ticket
+ * explains why, and the user can still pick a barrier by hand.
  */
 export function recommend(p: Position, rungs: Rung[], liqOverride?: number | null): Recommendation {
   let liq: number;
@@ -73,7 +80,14 @@ export function recommend(p: Position, rungs: Rung[], liqOverride?: number | nul
   const bySpot = (a: Rung, b: Rung) => (dir === "down" ? b.row.barrier - a.row.barrier : a.row.barrier - b.row.barrier);
   if (!beforeLiq.length) return { kind: "too-close", liq, nearest: [...live].sort(bySpot)[0]! };
   const sorted = beforeLiq.sort(bySpot);
-  return { kind: "rung", rung: sorted[sorted.length - 1]!, liq };
+  const closest = sorted[sorted.length - 1]!;
+  if (!overpriced(closest)) return { kind: "rung", rung: closest, liq };
+  const fair = [...sorted].reverse().find((r) => !overpriced(r));
+  return fair ? { kind: "rung", rung: fair, liq, skipped: closest } : { kind: "overpriced", liq, nearest: closest };
+}
+
+export function overpriced(r: Rung): boolean {
+  return r.poolPrice != null && r.fairPrice != null && priceVerdict(r.poolPrice, r.fairPrice) === "expensive";
 }
 
 /**
