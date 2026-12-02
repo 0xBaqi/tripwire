@@ -4,11 +4,14 @@
 //   ASSETS=SOL RUNGS=-5,-10,-15,5,10,15 DEPOSITS=5:500,10:250,15:100 pnpm create-ladder
 //
 // Negative rungs cover longs (touch below), positive rungs cover shorts.
-import { buildLadder, encodeMarketName, realizedVol, touchProbability, type Asset } from "@tripwire/core";
+// After the standard rungs it lists the most-requested user barriers
+// (REQUEST_SLOTS per side, REQUEST_DEPOSIT mUSDC each) and records what it did
+// with every pending request.
+import { buildLadder, DEFAULT_REQUEST_RULES, encodeMarketName, planRequests, realizedVol, touchProbability, type Asset } from "@tripwire/core";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import type { Connection, PublicKey } from "@solana/web3.js";
 import { devnetClient, need } from "./env";
-import { insertMarket, latestSample, marketsWhere, samplesBetween } from "./db";
+import { insertMarket, latestSample, marketsWhere, pendingRequests, samplesBetween, updateRequests } from "./db";
 
 const FALLBACK_SIGMA: Record<Asset, number> = { SOL: 0.7, ETH: 0.6, BTC: 0.45 };
 const MIN_HOURS_TO_EXPIRY = 6;
@@ -107,6 +110,47 @@ async function main() {
         create_sig: signature, status: "open",
       });
       console.log(`created ${name} at ${(initialPriceBps / 100).toFixed(1)}% (σ ${sigma.toFixed(2)}, ${source}) ${marketPda}`);
+    }
+
+    // User requests. A failure here must not undo or block the standard ladder.
+    try {
+      const deposit = Number(process.env.REQUEST_DEPOSIT ?? "100");
+      const rules = { ...DEFAULT_REQUEST_RULES, slotsPerSide: Number(process.env.REQUEST_SLOTS ?? DEFAULT_REQUEST_RULES.slotsPerSide) };
+      const pending = await pendingRequests(asset);
+      if (!pending.length) continue;
+      const live = (await marketsWhere(`asset=eq.${asset}&end_ts=eq.${endTs}`)).filter((m) => m.listed !== false);
+      const plan = planRequests(
+        pending.map((r) => ({ id: r.id, direction: r.direction, barrier: Number(r.barrier), createdTs: Date.parse(r.created_at) / 1000 })),
+        ref.price,
+        live.map((m) => ({ marketPda: m.market_pda, direction: m.direction, barrier: m.barrier })),
+        now,
+        rules,
+      );
+      for (const d of plan) {
+        if (d.action === "wait") continue;
+        if (d.action === "skip") await updateRequests(d.ids, { status: "skipped", note: d.note });
+        else if (d.action === "merge") await updateRequests(d.ids, { status: "merged", market_pda: d.marketPda, note: `matched the $${d.barrier} rung` });
+        else {
+          if (!(await ensureSeed(conn, keypair.publicKey, mint, deposit, tried))) {
+            console.error(`requests: not enough mUSDC for $${d.barrier}; left pending for the next fill run`);
+            break;
+          }
+          const rung = { asset, barrier: d.barrier, direction: d.direction, openTs: now, endTs, referencePrice: ref.price };
+          const name = encodeMarketName(rung);
+          const fair = touchProbability({ spot: ref.price, barrier: d.barrier, sigma, remainingSecs: endTs - now });
+          const initialPriceBps = Math.min(9900, Math.max(100, Math.round(fair * 10_000)));
+          const { marketPda, signature } = await client.send.createMarket({ name, durationSecs: endTs - now, initialPriceBps, depositUsdc: deposit });
+          await insertMarket({
+            market_pda: marketPda, name, asset, barrier: d.barrier, direction: d.direction,
+            open_ts: now, end_ts: endTs, reference_price: ref.price, sigma, initial_price_bps: initialPriceBps,
+            create_sig: signature, status: "open",
+          });
+          await updateRequests(d.ids, { status: "listed", market_pda: marketPda, note: `${d.ids.length} request(s)` });
+          console.log(`created requested ${name} (${d.ids.length} request(s)) ${marketPda}`);
+        }
+      }
+    } catch (e) {
+      console.error("requests step failed; standard ladder unaffected:", e);
     }
   }
 }

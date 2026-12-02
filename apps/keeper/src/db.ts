@@ -78,3 +78,16 @@ export const insertTrades = (rows: TradeRow[]) =>
 
 export const tradeSignatures = (pda: string) =>
   rest<{ signature: string }[]>(`trades?select=signature&market_pda=eq.${pda}&limit=10000`).then((r) => new Set(r.map((x) => x.signature)));
+
+export interface BarrierRequestRow {
+  id: number;
+  created_at: string;
+  direction: "down" | "up";
+  barrier: number;
+}
+
+export const pendingRequests = (asset: string) =>
+  rest<BarrierRequestRow[]>(`barrier_requests?select=id,created_at,direction,barrier&asset=eq.${asset}&status=eq.pending&order=created_at.asc&limit=500`);
+
+export const updateRequests = (ids: number[], patch: { status: "listed" | "merged" | "skipped"; market_pda?: string; note?: string }) =>
+  rest<void>(`barrier_requests?id=in.(${ids.join(",")})`, { method: "PATCH", body: JSON.stringify(patch), headers: { prefer: "return=minimal" } });
