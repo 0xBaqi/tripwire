@@ -141,3 +141,30 @@ export async function priceHistory(asset: Asset, fromTs: number): Promise<{ ts: 
 export function tradesBy(trader: string): Promise<Trade[]> {
   return get(`trades?select=*&trader=eq.${trader}&order=ts.desc&limit=200`);
 }
+
+export interface BarrierRequest {
+  id: number;
+  created_at: string;
+  direction: "down" | "up";
+  barrier: number;
+  spot: number;
+  status: "pending" | "listed" | "merged" | "skipped";
+  market_pda: string | null;
+  note: string | null;
+}
+
+/** Ask for a barrier in the next daily ladder. RLS only allows pending rows. */
+export async function requestBarrier(r: { direction: "down" | "up"; barrier: number; spot: number; wallet: string | null }): Promise<void> {
+  const res = await fetch(`${URL}/rest/v1/barrier_requests`, {
+    method: "POST",
+    headers: { apikey: KEY, "Content-Type": "application/json", Prefer: "return=minimal" },
+    body: JSON.stringify(r),
+  });
+  if (!res.ok) throw new Error(`request failed (${res.status})`);
+}
+
+/** Requests from the last two days, newest first. */
+export function recentRequests(): Promise<BarrierRequest[]> {
+  const since = new Date(Date.now() - 2 * 86400_000).toISOString();
+  return get(`barrier_requests?select=id,created_at,direction,barrier,spot,status,market_pda,note&created_at=gte.${since}&order=created_at.desc&limit=100`);
+}

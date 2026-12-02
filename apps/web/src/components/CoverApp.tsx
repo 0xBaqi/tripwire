@@ -18,6 +18,7 @@ import { ago, short } from "./fmt";
 import { PriceChart } from "./PriceChart";
 import { SiteFooter, SiteHeader } from "./SiteHeader";
 import { WalletChip } from "./WalletChip";
+import { RequestBarrier } from "./RequestBarrier";
 import { ImportPanel } from "./ImportPanel";
 import type { ImportedPosition } from "@/app/api/import/phoenix/route";
 
@@ -260,7 +261,9 @@ export function CoverApp() {
             <div className="card flush chartcard">
               <PriceChart history={history} spot={spot?.price ?? null} rungs={listed} liq={liq} chosen={chosen?.row.market_pda ?? null} onPick={pick} />
             </div>
-            <Ladder rungs={listed} spot={spot?.price ?? null} liq={liq} side={side} chosen={chosen?.row.market_pda ?? null} onPick={pick} loaded={loaded} />
+            <Ladder rungs={listed} spot={spot?.price ?? null} liq={liq} side={side} chosen={chosen?.row.market_pda ?? null} onPick={pick} loaded={loaded}>
+              <RequestBarrier spot={spot?.price ?? null} wallet={wallet.publicKey ? wallet.publicKey.toBase58() : null} />
+            </Ladder>
             {error && <p className="warn">{error}</p>}
           </div>
 
@@ -571,7 +574,16 @@ function oddsText(rungs: Rung[]): string {
 }
 
 /** Kalshi-style ladder: pump barriers above, the live price, crash barriers below. */
-function Ladder(props: { rungs: Rung[]; spot: number | null; liq: number | null; side: Side; chosen: string | null; onPick: (r: Rung) => void; loaded: boolean }) {
+function Ladder(props: {
+  rungs: Rung[];
+  spot: number | null;
+  liq: number | null;
+  side: Side;
+  chosen: string | null;
+  onPick: (r: Rung) => void;
+  loaded: boolean;
+  children?: React.ReactNode;
+}) {
   const { rungs, spot, liq, side, chosen, onPick, loaded } = props;
   const up = rungs.filter((r) => r.row.direction === "up").sort((a, b) => b.row.barrier - a.row.barrier);
   const down = rungs.filter((r) => r.row.direction === "down").sort((a, b) => b.row.barrier - a.row.barrier);
@@ -626,6 +638,7 @@ function Ladder(props: { rungs: Rung[]; spot: number | null; liq: number | null;
           {down.map(row)}
         </div>
       )}
+      {props.children}
     </div>
   );
 }
