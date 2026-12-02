@@ -24,6 +24,7 @@ const INTERNAL = new Set([
   "AG4N7YJaajsDcnNpXypsWCgtNmkJ1NVxVaSvS2G2E8Ai", // demo video wallet (take 1)
   "8TwtiRqhGNaVLr5NjD5ztau8hDosAEBpoheh9gg4mxkX", // demo video wallet (final take)
   "BFVWrmvKJSFyBzRYdFHSgPkBaYEoeHPid5h4DJSB8XTd", // AI review agent's play wallet, 2 Dec
+  "pN67iDPGD72KCv1dyJWZbixYUdPNV1zux5wagVftsgq", // founder's play wallet (another browser), 2 Dec
   ...(process.env.INTERNAL_WALLETS ?? "").split(",").map((s) => s.trim()).filter(Boolean),
 ]);
 
