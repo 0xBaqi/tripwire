@@ -118,6 +118,16 @@ export function CoverApp() {
   // Liquidation far beyond the barrier: cover pays on a much smaller move.
   const farLiq = !!chosen && liq != null && spot != null && Math.abs(distancePct(spot.price, liq)) > 2.5 * Math.abs(distancePct(spot.price, chosen.row.barrier));
 
+  // Average cost split into the pool's current price, the fee, and the
+  // price impact of this order's size, so the ladder's ¢ and the quote reconcile.
+  const cost = useMemo(() => {
+    if (!order || chosen?.poolPrice == null || !(order.shares > 0)) return null;
+    const c = (x: number) => Math.round(x * 1000) / 10;
+    const fee = order.quote.fee / 1_000_000 / order.shares;
+    const pool = c(chosen.poolPrice);
+    const feeC = c(fee);
+    return { pool, fee: feeC, impact: Math.max(0, Math.round((c(order.avgCost) - pool - feeC) * 10) / 10) };
+  }, [order, chosen]);
   const canAfford = !!order && !!wallet.balances && wallet.balances.usdc >= order.premium;
   const verdict = chosen?.poolPrice != null && chosen.fairPrice != null ? priceVerdict(chosen.poolPrice, chosen.fairPrice) : null;
   const inputError = !(entry > 0)
@@ -391,9 +401,17 @@ export function CoverApp() {
                     <dd>{usd(order.premium)}</dd>
                   </div>
                   <div>
-                    <dt>Price per $1 payout</dt>
+                    <dt>Average price per $1 payout</dt>
                     <dd>{cents(order.avgCost)}</dd>
                   </div>
+                  {cost && (
+                    <div className="breakdown">
+                      <dt>How it adds up</dt>
+                      <dd>
+                        {cost.pool}¢ pool + {cost.fee}¢ fee + {cost.impact}¢ size
+                      </dd>
+                    </div>
+                  )}
                   <div>
                     <dt>Market vs model</dt>
                     <dd>
@@ -459,7 +477,11 @@ export function CoverApp() {
                             : `Review cover · ${usd(order.premium)}`}
                   </button>
                 )}
-                <p className="fine">Includes pm-AMM's 2% fee and up to 1% slippage. Nothing is signed until you confirm.</p>
+                <p className="fine">
+                  Pool = the price of the next $1 of cover. Size = how much this order moves the pool as it buys. The quote already includes both and
+                  pm-AMM's 2% fee; if the pool moves more than 1% before you sign, the trade fails instead of filling worse. Nothing is signed until you
+                  confirm.
+                </p>
               </>
             ) : chosen ? (
               <p className="muted">This pool can't price that much cover right now. Try Half, or a different barrier.</p>
@@ -560,7 +582,7 @@ function Ladder(props: { rungs: Rung[]; spot: number | null; liq: number | null;
             <span className="pill touched">touched</span>
           ) : (
             <button className={`chip-btn ${covers ? "hot" : ""}`} disabled={!r.buyable} onClick={() => onPick(r)}>
-              Cover · {r.poolPrice != null ? cents(r.poolPrice) : "—"}
+              Cover from {r.poolPrice != null ? cents(r.poolPrice) : "—"}
             </button>
           )}
         </div>
