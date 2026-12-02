@@ -79,6 +79,8 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 
 .muted { color: var(--muted); }
 .fine { margin: 0; font-size: 12px; color: var(--muted); }
+.subhead { margin: 18px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.tag { font: 600 10px var(--mono); text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 1px 6px; margin-left: 6px; white-space: nowrap; }
 .warn { margin: 0; color: var(--red); }
 .ok { margin: 0; color: var(--green); }
 .pill { font: 600 11px var(--mono); text-transform: uppercase; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line); }

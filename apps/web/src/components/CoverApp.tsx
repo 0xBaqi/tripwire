@@ -10,7 +10,7 @@ import { mapAnchorError } from "@pm-amm/sdk";
 import { distancePct, priceVerdict, type Position } from "@tripwire/core";
 import { CLUSTER, accountUrl, txUrl } from "@/lib/cluster";
 import { costCap, maxPayout, orderForPayout, recommend } from "@/lib/cover";
-import { priceHistory, recentTrades, tradesBy, type Trade } from "@/lib/data";
+import { marketsByPda, priceHistory, recentTrades, tradesBy, type MarketRow, type Trade } from "@/lib/data";
 import { minOutput } from "@/lib/pm/pm-amm-helpers";
 import { useTrader, type Trader } from "@/lib/useTrader";
 import { useTripwire, type Rung } from "@/lib/useTripwire";
@@ -651,8 +651,53 @@ interface Holding {
   paid: number | null;
 }
 
+/** One market this wallet traded, from the indexed `trades` table. Survives expiry and claims. */
+interface HistoryRow {
+  market: MarketRow | null;
+  pda: string;
+  paid: number;
+  sold: number;
+  claimed: number;
+  lastTs: number;
+  lastSig: string;
+}
+
+function buildHistory(mine: Trade[], markets: MarketRow[]): HistoryRow[] {
+  const byPda = new Map(markets.map((m) => [m.market_pda, m]));
+  const rows = new Map<string, HistoryRow>();
+  for (const t of mine) {
+    const r = rows.get(t.market_pda) ?? { market: byPda.get(t.market_pda) ?? null, pda: t.market_pda, paid: 0, sold: 0, claimed: 0, lastTs: 0, lastSig: t.signature };
+    if (t.kind === "buy") r.paid += t.usdc;
+    else if (t.kind === "sell") r.sold += t.usdc;
+    else r.claimed += t.usdc;
+    if (t.ts >= r.lastTs) {
+      r.lastTs = t.ts;
+      r.lastSig = t.signature;
+    }
+    rows.set(t.market_pda, r);
+  }
+  return [...rows.values()].sort((a, b) => b.lastTs - a.lastTs);
+}
+
+function outcomeText(m: MarketRow | null): string {
+  if (!m) return "—";
+  switch (m.status) {
+    case "resolved_yes":
+      return "touched: paid out";
+    case "resolved_no":
+      return "not touched: expired";
+    case "touched":
+      return "touched: pays at expiry";
+    case "held":
+      return "held for review";
+    default:
+      return m.end_ts * 1000 > Date.now() ? `active · ${timeLeft(m.end_ts)}` : "awaiting settlement";
+  }
+}
+
 function Positions({ wallet, rungs, onChange }: { wallet: Wallet; rungs: Rung[]; onChange: () => void }) {
   const [holdings, setHoldings] = useState<Holding[] | null>(null);
+  const [history, setHistory] = useState<HistoryRow[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const owner = wallet.publicKey;
@@ -660,11 +705,15 @@ function Positions({ wallet, rungs, onChange }: { wallet: Wallet; rungs: Rung[];
   const load = useCallback(async () => {
     if (!owner || !wallet.client) return;
     const withAcct = rungs.filter((r) => r.account);
-    if (!withAcct.length) return setHoldings([]);
     const atas = withAcct.map((r) => getAssociatedTokenAddressSync(r.account!.yesMint, owner));
-    const [infos, mine] = await Promise.all([wallet.connection.getMultipleParsedAccounts(atas), tradesBy(owner.toBase58()).catch(() => [] as Trade[])]);
+    const [infos, mine] = await Promise.all([
+      atas.length ? wallet.connection.getMultipleParsedAccounts(atas) : Promise.resolve({ value: [] as unknown[] }),
+      tradesBy(owner.toBase58()).catch(() => [] as Trade[]),
+    ]);
+    const markets = await marketsByPda([...new Set(mine.map((t) => t.market_pda))]).catch(() => [] as MarketRow[]);
+    setHistory(buildHistory(mine, markets));
     const out: Holding[] = [];
-    infos.value.forEach((info, i) => {
+    (infos.value as ({ data?: unknown } | null)[]).forEach((info, i) => {
       const data = info?.data as { parsed?: { info?: { tokenAmount?: { uiAmount?: number } } } } | undefined;
       const yes = data?.parsed?.info?.tokenAmount?.uiAmount ?? 0;
       if (yes <= 0) return;
@@ -695,7 +744,57 @@ function Positions({ wallet, rungs, onChange }: { wallet: Wallet; rungs: Rung[];
   };
 
   if (!holdings) return <p className="muted">Loading your cover…</p>;
-  if (!holdings.length) return <p className="muted">No cover yet. Your positions show here after you buy, with what you paid and what each pays out.</p>;
+  const burnerNote =
+    wallet.kind === "burner" ? (
+      <p className="fine">Play wallet: saved in this browser only. For the same cover everywhere, connect Phantom or Solflare.</p>
+    ) : null;
+  const historyTable = history.length ? (
+    <>
+      <h3 className="subhead">History</h3>
+      <table className="ladder">
+        <thead>
+          <tr>
+            <th>Cover</th>
+            <th>Paid</th>
+            <th>Outcome</th>
+            <th>Claimed</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {history.map((h) => (
+            <tr key={h.pda}>
+              <td>
+                {h.market
+                  ? `SOL ${h.market.direction === "down" ? "≤" : "≥"} ${usd(h.market.barrier)} · ${new Date(h.market.end_ts * 1000).toUTCString().slice(5, 11)}`
+                  : short(h.pda)}
+              </td>
+              <td>
+                {usd(h.paid)}
+                {h.sold > 0 && <span className="muted"> (sold {usd(h.sold)})</span>}
+              </td>
+              <td className="muted">{outcomeText(h.market)}</td>
+              <td>{h.claimed > 0 ? usd(h.claimed) : <span className="muted">—</span>}</td>
+              <td>
+                <a href={txUrl(h.lastSig)} target="_blank" rel="noreferrer">
+                  tx ↗
+                </a>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="fine">From indexed trades, updated every 10 minutes.</p>
+    </>
+  ) : null;
+  if (!holdings.length)
+    return (
+      <div className="scroll">
+        <p className="muted">No open cover. Your positions show here after you buy, with what you paid and what each pays out.</p>
+        {historyTable}
+        {burnerNote}
+      </div>
+    );
   return (
     <div className="scroll">
       <table className="ladder">
@@ -734,6 +833,8 @@ function Positions({ wallet, rungs, onChange }: { wallet: Wallet; rungs: Rung[];
         </tbody>
       </table>
       {msg && <p className="warn">{msg}</p>}
+      {historyTable}
+      {burnerNote}
       {owner && (
         <p className="fine">
           <a href={accountUrl(owner.toBase58())} target="_blank" rel="noreferrer">
@@ -748,11 +849,11 @@ function Positions({ wallet, rungs, onChange }: { wallet: Wallet; rungs: Rung[];
 function Activity({ rungs }: { rungs: Rung[] }) {
   const [trades, setTrades] = useState<Trade[] | null>(null);
   useEffect(() => {
-    recentTrades(15).then(setTrades).catch(() => setTrades([]));
+    recentTrades(20, true).then(setTrades).catch(() => setTrades([]));
   }, []);
   const byPda = new Map(rungs.map((r) => [r.row.market_pda, r.row]));
   if (!trades) return <p className="muted">Loading…</p>;
-  if (!trades.length) return <p className="muted">No outside trades yet. Tripwire's own test trades are excluded.</p>;
+  if (!trades.length) return <p className="muted">No trades yet.</p>;
   return (
     <div className="scroll">
       <table className="ladder">
@@ -762,7 +863,10 @@ function Activity({ rungs }: { rungs: Rung[] }) {
             return (
               <tr key={t.signature}>
                 <td className="muted">{ago(t.ts)}</td>
-                <td>{short(t.trader)}</td>
+                <td>
+                  {short(t.trader)}
+                  {t.internal && <span className="tag"> team test</span>}
+                </td>
                 <td>{t.kind === "claim" ? "claimed" : `${t.kind === "buy" ? "bought" : "sold"} cover`}</td>
                 <td>{m ? `SOL ${m.direction === "down" ? "≤" : "≥"} ${usd(m.barrier)}` : short(t.market_pda)}</td>
                 <td>{usd(t.usdc)}</td>
@@ -777,7 +881,7 @@ function Activity({ rungs }: { rungs: Rung[] }) {
         </tbody>
       </table>
       <p className="fine">
-        <a href="/stats">All stats →</a>
+        "Team test" marks Tripwire's own wallets; stats count outside traders only. <a href="/stats">All stats →</a>
       </p>
     </div>
   );

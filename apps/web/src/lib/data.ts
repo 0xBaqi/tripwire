@@ -87,8 +87,9 @@ export async function tradeStats(): Promise<TradeStats> {
   return rows[0]!;
 }
 
-export function recentTrades(limit = 50): Promise<Trade[]> {
-  return get(`trades?select=*&internal=eq.false&order=ts.desc&limit=${limit}`);
+/** Newest trades. Outside traders only unless `withInternal` (then ours are flagged `internal`). */
+export function recentTrades(limit = 50, withInternal = false): Promise<Trade[]> {
+  return get(`trades?select=*${withInternal ? "" : "&internal=eq.false"}&order=ts.desc&limit=${limit}`);
 }
 
 export async function internalTradeCount(): Promise<number> {
@@ -136,6 +137,12 @@ export async function priceHistory(asset: Asset, fromTs: number): Promise<{ ts: 
     `price_samples?select=ts,price&asset=eq.${asset}&ts=gte.${fromTs}&order=ts.desc&limit=1000`,
   );
   return rows.reverse();
+}
+
+/** Markets by address, any age (for a wallet's history after its markets leave the ladder). */
+export function marketsByPda(pdas: string[]): Promise<MarketRow[]> {
+  if (!pdas.length) return Promise.resolve([]);
+  return get(`markets?select=*&market_pda=in.(${pdas.join(",")})`);
 }
 
 export function tradesBy(trader: string): Promise<Trade[]> {
