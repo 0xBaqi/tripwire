@@ -88,5 +88,12 @@ describe("priceVerdict", () => {
     expect(priceVerdict(0.2, 0.1)).toBe("expensive");
     expect(priceVerdict(0.05, 0.1)).toBe("cheap");
     expect(priceVerdict(0.105, 0.1)).toBe("fair");
+    // Near zero, a big ratio with a tiny absolute gap is not overpriced.
+    expect(priceVerdict(0.01, 0.0001)).toBe("fair");
+    expect(priceVerdict(0.02, 0)).toBe("fair");
+    expect(priceVerdict(0.72, 0.005)).toBe("expensive");
+    expect(priceVerdict(0.08, 0)).toBe("expensive");
+    expect(priceVerdict(0.18, 0.12)).toBe("expensive");
+    expect(priceVerdict(0.12, 0.18)).toBe("cheap");
   });
 });

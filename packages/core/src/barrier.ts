@@ -70,9 +70,16 @@ export function realizedVol(prices: number[], stepSecs: number): number {
 
 export type PriceVerdict = "cheap" | "fair" | "expensive";
 
-/** Compare the pool's YES price to the model price. `band` is relative tolerance. */
-export function priceVerdict(poolPrice: number, fairPrice: number, band = 0.15): PriceVerdict {
-  if (fairPrice <= 0) return poolPrice > 0 ? "expensive" : "fair";
+/**
+ * Compare the pool's YES price to the model price. A pool is only cheap or
+ * expensive when it differs by more than `band` relative AND by more than
+ * `minGap` in absolute price: near zero, a ratio alone calls 1¢ against a
+ * 0.01% model "100x overpriced" when the dollar difference is noise.
+ */
+export function priceVerdict(poolPrice: number, fairPrice: number, band = 0.15, minGap = 0.03): PriceVerdict {
+  const gap = poolPrice - fairPrice;
+  if (Math.abs(gap) <= minGap) return "fair";
+  if (fairPrice <= 0) return "expensive";
   const rel = poolPrice / fairPrice - 1;
   if (rel > band) return "expensive";
   if (rel < -band) return "cheap";

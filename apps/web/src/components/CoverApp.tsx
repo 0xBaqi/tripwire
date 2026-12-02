@@ -23,7 +23,7 @@ import type { ImportedPosition } from "@/app/api/import/phoenix/route";
 
 const usd = (n: number, dp = 2) =>
   `${n < 0 ? "−" : ""}$${Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: dp, maximumFractionDigits: dp })}`;
-const pct = (p: number) => `${(p * 100).toFixed(p < 0.1 ? 1 : 0)}%`;
+const pct = (p: number) => (p > 0 && p < 0.001 ? "<0.1%" : `${(p * 100).toFixed(p < 0.1 ? 1 : 0)}%`);
 const cents = (p: number) => `${Math.max(1, Math.round(p * 100))}¢`;
 const SITE = "https://tripwire.baronal.xyz";
 const tweet = (text: string) => `https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(SITE)}`;
@@ -345,10 +345,9 @@ export function CoverApp() {
                 triggers. Lower your leverage, or pick a barrier on the chart as partial protection.
               </p>
             ) : rec?.kind === "overpriced" && !manual ? (
-              <p className="warn">
-                No good default right now. Every barrier before your liquidation trades far above the model: {usd(rec.nearest.row.barrier)} costs{" "}
-                {pct(rec.nearest.poolPrice ?? 0)} against a {pct(rec.nearest.fairPrice ?? 0)} model, because earlier buys moved its thin pool and pool prices don't
-                fall as expiry nears. Pick it on the ladder if you still want it, or wait for the next ladder after 16:00 UTC.
+              <p className="note">
+                No default pick: {usd(rec.nearest.row.barrier)} trades at {pct(rec.nearest.poolPrice ?? 0)} vs a {pct(rec.nearest.fairPrice ?? 0)} model. You
+                can still pick it on the ladder, or wait for the next ladder at 16:10 UTC.
               </p>
             ) : chosen && order ? (
               <>
@@ -421,9 +420,8 @@ export function CoverApp() {
                   </div>
                 </dl>
                 {verdict === "expensive" && (
-                  <p className="warn sm">
-                    The market prices this touch well above the model. Pool prices only move when someone trades, while the model's odds fall as expiry
-                    nears, so a thin pool that was bought into stays high. You'd pay the market price, not the model's.
+                  <p className="note sm">
+                    Priced above the model. Pool prices only move on trades, so earlier buys keep it high while the model's odds fall toward expiry.
                   </p>
                 )}
 

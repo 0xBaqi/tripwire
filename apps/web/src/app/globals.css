@@ -260,3 +260,4 @@ details pre { margin: 8px 0 0; font: 12px/1.5 var(--mono); white-space: pre-wrap
   .chip-btn, .small, .seg button { min-height: 40px; }
   .tabs button { padding: 8px 6px; }
 }
+.note { margin: 0; color: var(--accent); border-left: 2px solid var(--accent); padding-left: 10px; line-height: 1.45; }
