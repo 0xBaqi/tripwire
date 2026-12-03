@@ -263,7 +263,7 @@ export function CoverApp() {
             <div className="card flush chartcard">
               <PriceChart history={history} spot={spot?.price ?? null} rungs={listed} liq={liq} chosen={chosen?.row.market_pda ?? null} onPick={pick} />
             </div>
-            <Ladder rungs={listed} spot={spot?.price ?? null} liq={liq} side={side} chosen={chosen?.row.market_pda ?? null} onPick={pick} loaded={loaded}>
+            <Ladder rungs={listed} spot={spot?.price ?? null} liq={liq} side={side} size={payout > 0 ? payout : null} collateral={collateral} chosen={chosen?.row.market_pda ?? null} onPick={pick} loaded={loaded}>
               <RequestBarrier spot={spot?.price ?? null} wallet={wallet.publicKey ? wallet.publicKey.toBase58() : null} />
             </Ladder>
             {error && <p className="warn">{error}</p>}
@@ -584,9 +584,22 @@ function Ladder(props: {
   chosen: string | null;
   onPick: (r: Rung) => void;
   loaded: boolean;
+  /** Payout the user is sizing for; rung buttons quote the average price at this size. */
+  size: number | null;
+  collateral: number;
   children?: React.ReactNode;
 }) {
-  const { rungs, spot, liq, side, chosen, onPick, loaded } = props;
+  const { rungs, spot, liq, side, chosen, onPick, loaded, size, collateral } = props;
+  // Average price per $1 at the user's size; null when the pool can't fill it under the cap.
+  const sized = (r: Rung): number | null => {
+    if (!size || !r.account || r.poolPrice == null) return null;
+    try {
+      const o = orderForPayout(r.account, size, collateral);
+      return o.avgCost <= costCap(r.poolPrice) ? o.avgCost : null;
+    } catch {
+      return null;
+    }
+  };
   const up = rungs.filter((r) => r.row.direction === "up").sort((a, b) => b.row.barrier - a.row.barrier);
   const down = rungs.filter((r) => r.row.direction === "down").sort((a, b) => b.row.barrier - a.row.barrier);
   const row = (r: Rung) => {
@@ -607,7 +620,10 @@ function Ladder(props: {
             <span className="pill touched">touched</span>
           ) : (
             <button className={`chip-btn ${covers ? "hot" : ""}`} disabled={!r.buyable} onClick={() => onPick(r)}>
-              Cover from {r.poolPrice != null ? cents(r.poolPrice) : "—"}
+              {(() => {
+                const avg = sized(r);
+                return avg != null ? `Cover at ${cents(avg)}` : `Cover from ${r.poolPrice != null ? cents(r.poolPrice) : "—"}`;
+              })()}
             </button>
           )}
         </div>
@@ -620,6 +636,8 @@ function Ladder(props: {
         <h2>Cover ladder</h2>
         <span className="muted">
           Chance SOL touches each barrier before expiry.{" "}
+          {size ? `Prices are per $1 of payout for your ${usd(size, 0)} of cover.` : ""}
+          {size && rungs.some((r) => !r.touched && r.buyable && sized(r) == null) ? ' "From" means small sizes only: that pool is too thin for yours.' : ""}{" "}
           {rungs.length > 0 && (
             <a href={tweet(oddsText(rungs))} target="_blank" rel="noreferrer">
               Share odds ↗
