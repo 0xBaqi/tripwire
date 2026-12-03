@@ -127,7 +127,7 @@ Full rule: [docs/RESOLUTION.md](docs/RESOLUTION.md).
 
 The *model* price of each barrier is the probability that SOL's running minimum (or maximum) reaches it before expiry. It assumes log-normal price moves with volatility σ from the last 24 hours of Pyth samples (reflection principle, closed form). A Broadie–Glasserman continuity correction accounts for the market settling on one-minute samples, not a continuous price. Implemented and tested in [`packages/core/src/barrier.ts`](packages/core/src/barrier.ts).
 
-The *market* price is whatever pm-AMM's pool says. Tripwire shows both and never overrides the pool. The model only decides where a pool opens and labels cover as cheap or expensive.
+The *market* price is whatever pm-AMM's pool says, and that is what you pay. Tripwire shows both. Pool prices only move when someone trades, so without help they drift: one buy can leave a rung at 31% against a 0% model, and a move in SOL can leave another at 1% against 25%. **The keeper is the market maker.** Every 10 minutes it trades any live, untouched pool that leaves the fair band (3¢ and 15%) back toward the model, capped at 50 mUSDC per pool and 150 per run, through the same public swap anyone can use. Its trades show as *keeper* in the app and are excluded from traction numbers. Planner: [`packages/core/src/rebalance.ts`](packages/core/src/rebalance.ts); task: [`apps/keeper/src/rebalance.ts`](apps/keeper/src/rebalance.ts).
 
 ## Architecture
 
