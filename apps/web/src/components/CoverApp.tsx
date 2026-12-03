@@ -27,6 +27,8 @@ const usd = (n: number, dp = 2) =>
 const pct = (p: number) => (p > 0 && p < 0.001 ? "<0.1%" : `${(p * 100).toFixed(p < 0.1 ? 1 : 0)}%`);
 const cents = (p: number) => `${Math.max(1, Math.round(p * 100))}¢`;
 const SITE = "https://tripwire.baronal.xyz";
+// Seeds each ladder and claims the seed back at settlement; not a user.
+const KEEPER = "3aEcVD6osQAt9dPjSFHYZYzUpxbpXYqwK9KzZ3egqCmw";
 const tweet = (text: string) => `https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(SITE)}`;
 const signedPct = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n).toFixed(1)}%`;
 
@@ -865,7 +867,7 @@ function Activity({ rungs }: { rungs: Rung[] }) {
                 <td className="muted">{ago(t.ts)}</td>
                 <td>
                   {short(t.trader)}
-                  {t.internal && <span className="tag"> team test</span>}
+                  {t.trader === KEEPER ? <span className="tag"> keeper</span> : t.internal && <span className="tag"> team test</span>}
                 </td>
                 <td>{t.kind === "claim" ? "claimed" : `${t.kind === "buy" ? "bought" : "sold"} cover`}</td>
                 <td>{m ? `SOL ${m.direction === "down" ? "≤" : "≥"} ${usd(m.barrier)}` : short(t.market_pda)}</td>
@@ -881,7 +883,7 @@ function Activity({ rungs }: { rungs: Rung[] }) {
         </tbody>
       </table>
       <p className="fine">
-        "Team test" marks Tripwire's own wallets; stats count outside traders only. <a href="/stats">All stats →</a>
+        "Keeper" is Tripwire's settlement wallet reclaiming pool seed; "team test" marks our own test wallets. Stats count outside traders only. <a href="/stats">All stats →</a>
       </p>
     </div>
   );
