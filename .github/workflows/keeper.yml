@@ -32,6 +32,7 @@ jobs:
       # Web app gas drip wallet (apps/web/src/app/api/gas). Public key only.
       INTERNAL_WALLETS: ${{ vars.INTERNAL_WALLETS || '' }}
       SPONSOR_PUBKEY: HJBsdbcqeEmv5vxcjU4SWJf5EpQCvxwVfkqEHQj3xthe
+      REBALANCE: ${{ vars.REBALANCE || 'on' }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -51,5 +52,7 @@ jobs:
           if [ "${{ github.event.schedule }}" = "10 16 * * *" ] || [ "${{ github.event.schedule }}" = "15 17,18 * * *" ] || [ "${{ inputs.task }}" = "create-ladder" ]; then
             pnpm create-ladder
           fi
+          # Market making: pull drifted pools back toward the model (capped; never blocks the rest).
+          pnpm rebalance || echo "::warning::rebalance failed"
           # Stats indexing must never block resolution.
           pnpm index-trades || echo "::warning::index-trades failed"

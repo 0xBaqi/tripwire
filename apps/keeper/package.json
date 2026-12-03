@@ -8,6 +8,7 @@
     "resolve": "tsx src/resolve.ts",
     "fund-sponsor": "tsx src/fund-sponsor.ts",
     "index-trades": "tsx src/index-trades.ts",
+    "rebalance": "tsx src/rebalance.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
