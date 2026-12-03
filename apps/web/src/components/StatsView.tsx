@@ -65,7 +65,7 @@ export function StatsView() {
           <div className="kpi">
             <span>Fees</span>
             <strong>{stats ? usd(stats.fees_usdc) : "—"}</strong>
-            <small>2% swap fee, half to PREDICT's DAO</small>
+            <small>2% swap fee: half to PREDICT's DAO, half to Tripwire as market creator</small>
           </div>
           <div className="kpi">
             <span>Paid out</span>

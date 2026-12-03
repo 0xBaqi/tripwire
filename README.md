@@ -185,6 +185,16 @@ More, including the design decisions: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.m
 - **Cheap enough to insure small positions.** A $0.52 premium only makes sense when the transaction costs a fraction of a cent.
 - **pm-AMM** gives binary markets with a pool built for prediction-market prices, and it's the same program on devnet and mainnet.
 
+## How Tripwire makes money
+
+On devnet it makes nothing: every trade uses test money. On mainnet the model is already in pm-AMM:
+
+- **Creator fees.** Every pm-AMM swap pays a 2% fee on the USDC side. Half goes to PREDICT's DAO and half to the **market creator**. Tripwire's keeper creates every market, so Tripwire earns 1% of all cover bought or sold, in USDC, at the moment of each trade. It does not depend on who wins.
+- **Market making.** The keeper seeds each pool and trades drifted pools back to the model (see [Pricing](#pricing)). When it buys cover that is cheap against the model, it expects to profit; when it sells overpriced cover down, buyers get fair prices.
+- **Distribution.** The natural next step is cover inside the perps venue itself. A trader opens a position on Phoenix and is offered cover for their actual liquidation price, with the venue sharing Tripwire's creator fees.
+
+The risk is the seed liquidity. The pools lose money to traders who know more than the model (for example, someone who sees a crash coming), so the creator fees have to outweigh what the pools give up. Pricing every pool from realized volatility, pulling pools back to the model and capping seed sizes are how Tripwire keeps that loss small. Whether fees beat it at scale is the open question that real volume will answer.
+
 ## Known limits
 
 Stated plainly, because they matter:
