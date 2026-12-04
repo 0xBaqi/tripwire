@@ -614,7 +614,11 @@ function Ladder(props: {
           <strong>{usd(r.row.barrier)}</strong>
           <span className="muted">
             {spot ? signedPct(distancePct(spot, r.row.barrier)) : ""}
-            {verdictOf(r) === "expensive" && <span className="over"> · overpriced</span>}
+            {!r.touched && r.buyable && size != null && sized(r) == null ? (
+              <span className="over"> · too thin for your size</span>
+            ) : (
+              verdictOf(r) === "expensive" && <span className="over"> · overpriced</span>
+            )}
           </span>
         </div>
         <div className="rbar" title="Model chance SOL touches this barrier before expiry">
@@ -645,7 +649,7 @@ function Ladder(props: {
         <h2>Cover ladder</h2>
         <span className="muted">
           Bar: model chance SOL touches each barrier before expiry. Button: what the pool charges.{" "}
-          {rungs.some((r) => !r.touched && verdictOf(r) === "expensive") ? "Overpriced means the pool is well above the model; our market maker pulls it back every 10 minutes. " : ""}
+          {rungs.some((r) => !r.touched && verdictOf(r) === "expensive") ? "Overpriced: your average price is over 3¢ and 15% above the model; our market maker pulls pools back every 10 minutes. " : ""}
           {size ? `Prices are per $1 of payout for your ${usd(size, 0)} of cover.` : ""}
           {size && rungs.some((r) => !r.touched && r.buyable && sized(r) == null) ? ' "From" means small sizes only: that pool is too thin for yours.' : ""}{" "}
           {rungs.length > 0 && (
