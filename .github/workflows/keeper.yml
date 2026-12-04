@@ -33,6 +33,8 @@ jobs:
       INTERNAL_WALLETS: ${{ vars.INTERNAL_WALLETS || '' }}
       SPONSOR_PUBKEY: HJBsdbcqeEmv5vxcjU4SWJf5EpQCvxwVfkqEHQj3xthe
       REBALANCE: ${{ vars.REBALANCE || 'on' }}
+      REBALANCE_POOL_CAP: ${{ vars.REBALANCE_POOL_CAP || '50' }}
+      REBALANCE_RUN_CAP: ${{ vars.REBALANCE_RUN_CAP || '150' }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
