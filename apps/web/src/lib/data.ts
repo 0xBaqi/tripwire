@@ -38,8 +38,8 @@ export interface Sample {
 }
 
 /** Markets still live or resolved in the last 3 days (claims stay visible). */
-export function recentMarkets(nowSecs: number): Promise<MarketRow[]> {
-  return get(`markets?select=*&end_ts=gte.${nowSecs - 3 * 86_400}&order=end_ts.desc,barrier.desc`);
+export function recentMarkets(nowSecs: number, days = 3): Promise<MarketRow[]> {
+  return get(`markets?select=*&end_ts=gte.${nowSecs - days * 86_400}&order=end_ts.desc,barrier.desc`);
 }
 
 export async function latestPrice(asset: Asset): Promise<Sample | null> {
@@ -90,6 +90,12 @@ export async function tradeStats(): Promise<TradeStats> {
 /** Newest trades. Outside traders only unless `withInternal` (then ours are flagged `internal`). */
 export function recentTrades(limit = 50, withInternal = false): Promise<Trade[]> {
   return get(`trades?select=*${withInternal ? "" : "&internal=eq.false"}&order=ts.desc&limit=${limit}`);
+}
+
+/** Every claim (ours included) on these markets: the payout leg of settlement. */
+export function claimsOn(pdas: string[]): Promise<Trade[]> {
+  if (!pdas.length) return Promise.resolve([]);
+  return get(`trades?select=*&kind=eq.claim&market_pda=in.(${pdas.join(",")})&order=ts.asc`);
 }
 
 export async function internalTradeCount(): Promise<number> {

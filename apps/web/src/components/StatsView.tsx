@@ -13,6 +13,7 @@ export function StatsView() {
   const [markets, setMarkets] = useState<Map<string, MarketRow>>(new Map());
   const [internal, setInternal] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     const load = () =>
@@ -24,7 +25,8 @@ export function StatsView() {
           setInternal(i);
           setError(null);
         })
-        .catch((e) => setError(String(e)));
+        .catch((e) => setError(String(e)))
+        .finally(() => setLoaded(true));
     load();
     const id = setInterval(() => document.visibilityState === "visible" && load(), 30_000);
     return () => clearInterval(id);
@@ -70,7 +72,9 @@ export function StatsView() {
           <div className="kpi">
             <span>Paid out</span>
             <strong>{stats ? usd(stats.paid_out_usdc, 0) : "—"}</strong>
-            <small>claims on touched markets</small>
+            <small>
+              claimed by outside traders. Every settlement payout, ours included, is on <a href="/evidence">Evidence</a>
+            </small>
           </div>
         </section>
 
@@ -79,7 +83,9 @@ export function StatsView() {
             <h2>Latest activity</h2>
             {stats?.last_trade_ts && <span className="muted">last trade {ago(stats.last_trade_ts)}</span>}
           </div>
-          {!trades.length ? (
+          {!loaded ? (
+            <p className="muted">Loading trades from the indexer…</p>
+          ) : !trades.length ? (
             <p className="muted">No outside trades yet.</p>
           ) : (
             <div className="scroll">

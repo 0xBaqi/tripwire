@@ -602,19 +602,28 @@ function Ladder(props: {
   };
   const up = rungs.filter((r) => r.row.direction === "up").sort((a, b) => b.row.barrier - a.row.barrier);
   const down = rungs.filter((r) => r.row.direction === "down").sort((a, b) => b.row.barrier - a.row.barrier);
+  const verdictOf = (r: Rung) => {
+    const avg = sized(r) ?? r.poolPrice;
+    return avg != null && r.fairPrice != null ? priceVerdict(avg, r.fairPrice) : null;
+  };
   const row = (r: Rung) => {
     const covers = liq != null && (side === "long" ? r.row.direction === "down" && r.row.barrier >= liq : r.row.direction === "up" && r.row.barrier <= liq);
     return (
       <div key={r.row.market_pda} className={`rung ${chosen === r.row.market_pda ? "on" : ""} ${r.buyable ? "" : "off"}`}>
         <div className="rb">
           <strong>{usd(r.row.barrier)}</strong>
-          <span className="muted">{spot ? signedPct(distancePct(spot, r.row.barrier)) : ""}</span>
+          <span className="muted">
+            {spot ? signedPct(distancePct(spot, r.row.barrier)) : ""}
+            {verdictOf(r) === "expensive" && <span className="over"> · overpriced</span>}
+          </span>
         </div>
-        <div className="rbar" title="Market odds of a touch">
-          <i style={{ width: `${Math.min(100, (r.poolPrice ?? 0) * 100)}%` }} />
-          <span>{r.poolPrice != null ? pct(r.poolPrice) : "—"}</span>
+        <div className="rbar" title="Model chance SOL touches this barrier before expiry">
+          <i style={{ width: `${Math.min(100, (r.fairPrice ?? 0) * 100)}%` }} />
+          <span>{r.fairPrice != null ? pct(r.fairPrice) : "—"}</span>
         </div>
-        <div className="rm muted">model {r.fairPrice != null ? pct(r.fairPrice) : "—"}</div>
+        <div className="rm muted" title="What the pm-AMM pool charges right now">
+          pool {r.poolPrice != null ? pct(r.poolPrice) : "—"}
+        </div>
         <div className="ra">
           {r.touched ? (
             <span className="pill touched">touched</span>
@@ -635,7 +644,8 @@ function Ladder(props: {
       <div className="cardhead">
         <h2>Cover ladder</h2>
         <span className="muted">
-          Chance SOL touches each barrier before expiry.{" "}
+          Bar: model chance SOL touches each barrier before expiry. Button: what the pool charges.{" "}
+          {rungs.some((r) => !r.touched && verdictOf(r) === "expensive") ? "Overpriced means the pool is well above the model; our market maker pulls it back every 10 minutes. " : ""}
           {size ? `Prices are per $1 of payout for your ${usd(size, 0)} of cover.` : ""}
           {size && rungs.some((r) => !r.touched && r.buyable && sized(r) == null) ? ' "From" means small sizes only: that pool is too thin for yours.' : ""}{" "}
           {rungs.length > 0 && (

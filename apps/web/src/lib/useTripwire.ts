@@ -39,7 +39,7 @@ export function useTripwire(asset: Asset = "SOL") {
   const load = useCallback(async () => {
     try {
       const now = Math.floor(Date.now() / 1000);
-      const [price, rows] = await Promise.all([latestPrice(asset), recentMarkets(now)]);
+      const [price, rows] = await Promise.all([latestPrice(asset), recentMarkets(now, 10)]);
       const mine = rows.filter((r) => r.asset === asset);
       const accounts = mine.length ? await fetchMarkets(reader, mine.map((r) => new PublicKey(r.market_pda))) : [];
       const live = mine.filter((r) => r.end_ts > now);

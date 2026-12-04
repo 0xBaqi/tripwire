@@ -23,6 +23,7 @@ import { marketState, minOutput, priceAfterBuy, quoteSwap, sizeToTarget } from "
 const MICRO = 1_000_000;
 const STALE_SPOT_SECS = 300; // no fresh Pyth sample, no trading
 const END_BUFFER_SECS = 15 * 60; // leave the last 15 minutes alone
+const FAUCET = "https://pm-amm-devnet.vercel.app/api/faucet"; // 1,000 mUSDC, once per hour
 const MIN_TRADE = 0.5; // mUSDC; smaller moves aren't worth a transaction
 
 const num = (name: string, d: number) => {
@@ -56,8 +57,21 @@ async function main() {
   const live = (await marketsWhere(`status=eq.open&end_ts=gt.${now + END_BUFFER_SECS}&order=barrier.asc`)).filter((m) => m.listed !== false);
   if (!live.length) return console.log("rebalance: no live rungs");
 
-  const bal = await conn.getTokenAccountBalance(getAssociatedTokenAddressSync(mint, owner)).catch(() => null);
+  const ata = getAssociatedTokenAddressSync(mint, owner);
+  let bal = await conn.getTokenAccountBalance(ata).catch(() => null);
+  // Out of trading money: the pools drift away from the model and users see
+  // bad prices. Top up from the faucet (1,000 mUSDC, once an hour) first.
+  if (!dry && (bal?.value.uiAmount ?? 0) - floor < runCap) {
+    const res = await fetch(FAUCET, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ wallet: owner.toBase58() }) }).catch(() => null);
+    const body = res ? ((await res.json().catch(() => ({}))) as { signature?: string; error?: string }) : {};
+    if (res?.ok && body.signature) {
+      await conn.confirmTransaction(body.signature, "confirmed");
+      console.log("rebalance: topped up 1,000 mUSDC from the faucet");
+      bal = await conn.getTokenAccountBalance(ata).catch(() => null);
+    } else console.log(`rebalance: faucet refused (${body.error ?? res?.status ?? "no response"})`);
+  }
   let budget = Math.min(runCap, Math.max(0, (bal?.value.uiAmount ?? 0) - floor));
+  if (budget < runCap / 3) console.log(`::warning::rebalance budget low (${budget.toFixed(2)} mUSDC): pools can drift from the model`);
   console.log(`rebalance: ${live.length} rungs, balance ${bal?.value.uiAmount ?? 0}, budget ${budget.toFixed(2)}${dry ? " (dry run)" : ""}`);
 
   const byAsset = new Map<string, Awaited<ReturnType<typeof latestSample>>>();

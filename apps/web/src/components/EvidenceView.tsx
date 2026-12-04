@@ -4,8 +4,8 @@
 // resolve transaction. Open markets show their progress so far.
 import { useEffect, useState } from "react";
 import { accountUrl, txUrl } from "@/lib/cluster";
-import { evidenceMarkets, extremeBetween, sampleCount, type EvidenceRow, type Sample } from "@/lib/data";
-import { usd, when } from "./fmt";
+import { claimsOn, evidenceMarkets, extremeBetween, sampleCount, type EvidenceRow, type Sample, type Trade } from "@/lib/data";
+import { short, usd, when } from "./fmt";
 import { SiteFooter, SiteHeader } from "./SiteHeader";
 
 interface Live {
@@ -24,6 +24,7 @@ const STATUS: Record<EvidenceRow["status"], { label: string; cls: string }> = {
 export function EvidenceView() {
   const [rows, setRows] = useState<EvidenceRow[]>([]);
   const [live, setLive] = useState<Record<string, Live>>({});
+  const [claims, setClaims] = useState<Record<string, Trade[]>>({});
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -34,6 +35,11 @@ export function EvidenceView() {
         // Duplicates hidden from the app go last; they still settle normally.
         const ms = (await evidenceMarkets(now - 14 * 86_400)).sort((a, b) => Number(a.listed === false) - Number(b.listed === false));
         setRows(ms);
+        const won = ms.filter((m) => m.status === "resolved_yes").map((m) => m.market_pda);
+        const paid = await claimsOn(won).catch(() => [] as Trade[]);
+        const byMarket: Record<string, Trade[]> = {};
+        for (const c of paid) (byMarket[c.market_pda] ??= []).push(c);
+        setClaims(byMarket);
         const unresolved = ms.filter((m) => m.status === "open" || m.status === "touched");
         const entries = await Promise.all(
           unresolved.map(async (m) => {
@@ -151,6 +157,24 @@ export function EvidenceView() {
                         <div>
                           <dt>Held because</dt>
                           <dd>{ev.decision.reason}</dd>
+                        </div>
+                      )}
+                      {m.status === "resolved_yes" && (
+                        <div>
+                          <dt>Paid out</dt>
+                          <dd>
+                            {claims[m.market_pda]?.length
+                              ? claims[m.market_pda]!.map((c, i) => (
+                                  <span key={c.signature}>
+                                    {i > 0 && " · "}
+                                    {usd(c.usdc)} to {c.internal ? "Tripwire's keeper" : short(c.trader)}{" "}
+                                    <a href={txUrl(c.signature)} target="_blank" rel="noreferrer">
+                                      claim tx ↗
+                                    </a>
+                                  </span>
+                                ))
+                              : "not claimed yet"}
+                          </dd>
                         </div>
                       )}
                       {ev.manualOverride && (
