@@ -206,6 +206,19 @@ Stated plainly, because they matter:
 - **Pool depth caps cover size.** Pools are seeded with hundreds of mUSDC, so cover beyond a few hundred dollars per barrier gets expensive. The capacity guard says so instead of quoting it.
 - **Liquidation price is estimated** (isolated margin, 1% maintenance) unless you import a Phoenix position, which uses Phoenix's own number.
 - **SOL only**, one daily expiry. ETH and BTC were cut to keep liquidity concentrated.
+- **The keeper is the only market maker.** It pulls pools back toward the model every 10 minutes, within caps, and tops itself up from the devnet faucet. When the model is wrong it loses money, and on Dec 3 it ran out of trading budget for about seven hours: pools drifted far from the model and one outside buyer paid around 29¢ per $1 on a barrier the model put near 0%. The auto top-up and a low-budget warning came out of that. The ladder now tags any rung that's overpriced or too thin for your size.
+- **Web security trade-offs.** CSP, X-Frame-Options, Referrer-Policy, nosniff and Permissions-Policy are set. The CSP still allows inline scripts, because Next.js inlines its bootstrap scripts and a nonce-based policy would make every page server-rendered. It also allows any https/wss host for connections, because the RPC URL is configurable and web3.js confirms transactions over a websocket to it. `Access-Control-Allow-Origin: *` comes from Vercel's static hosting and exposes nothing: the site has no cookies or logins. The play wallet's key lives in browser storage, which is acceptable only because it holds devnet test money.
+
+## Settlement, proven on-chain
+
+The full loop has run on devnet with real outcomes on both sides:
+
+- **Dec 2:** all 9 markets resolved **NO** (SOL never reached a barrier).
+- **Dec 3:** SOL fell to about $62.44. **SOL ≤ $68.78** and **SOL ≤ $65.16** resolved **YES** ([resolve](https://solscan.io/tx/8YsGEmE6P21pjM3bEERZUjAhz935d297KXkPqrm5Q4ozpf8mPdXwbazLCQAjnCB7Rke67oqQrRTrbGU4rmoZ7vN?cluster=devnet), [resolve](https://solscan.io/tx/5ihKi2MvZybAQutYUgaQ9ULpxdJuGNNc7QcDH3CDwvvqmtHxEwCE778r8DUwMBXxktCt85tdu9ZMmsxnsm78LzHz?cluster=devnet)); the other four resolved NO.
+- **Payouts:** the keeper, which held YES from market making, claimed **$266.78** on $68.78 ([claim](https://solscan.io/tx/3bBTE7k8YbUmtUR2amL5Ki1N9gmpc19LnVv7eAvB2ynx3Ne18M2jinJzpQSqC38zsMyDKTLwYQVELz1MVXwM8xb8?cluster=devnet)) and **$305.61** on $65.16 ([claim](https://solscan.io/tx/2Qe65TjMLcYzZzQVtsoxAAWPU94AgfjkvhBp9pgjeW9e9ybbKXrM8y34GFTYhFa5cAr3bhookXQjNimc89A3uNCy?cluster=devnet)). Those are our own wallet, so they prove the claim path but not an outside payout.
+- **Outside payout pending:** an outside trader holds 286.99 YES on $68.78, bought for $54.87. The market's vault holds exactly 286.99 mUSDC for him, but he hasn't claimed yet. /stats will show it once he does.
+
+Every decision, with its Pyth print, samples checked and transactions, is on [/evidence](https://tripwire.baronal.xyz/evidence).
 
 ## Traction
 
