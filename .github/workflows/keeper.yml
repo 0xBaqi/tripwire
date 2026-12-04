@@ -6,7 +6,7 @@ on:
   schedule:
     - cron: "*/10 * * * *"   # mark touches, resolve expired markets, index trades
     - cron: "10 16 * * *"    # create the next daily ladder after 16:00 UTC expiry
-    - cron: "15 17,18 * * *" # fill rungs skipped for lack of mUSDC (faucet: 1,000/hour)
+    - cron: "15 17,18,19,20 * * *" # fill rungs skipped for lack of mUSDC (faucet: 1,000/hour)
   workflow_dispatch:
     inputs:
       task:
@@ -29,6 +29,8 @@ jobs:
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       KEEPER_SECRET_KEY: ${{ secrets.KEEPER_SECRET_KEY }}
       ASSETS: ${{ vars.LADDER_ASSETS || 'SOL' }}
+      # LP seed per rung (mUSDC). Deeper pools price a $200 cover sanely; see docs/ARCHITECTURE.md.
+      DEPOSITS: ${{ vars.LADDER_DEPOSITS || '5:1000,10:750,15:400' }}
       # Web app gas drip wallet (apps/web/src/app/api/gas). Public key only.
       INTERNAL_WALLETS: ${{ vars.INTERNAL_WALLETS || '' }}
       SPONSOR_PUBKEY: HJBsdbcqeEmv5vxcjU4SWJf5EpQCvxwVfkqEHQj3xthe
@@ -51,7 +53,7 @@ jobs:
           fi
           # Resolve first: it reclaims yesterday's LP seed, which funds today's ladder.
           pnpm resolve
-          if [ "${{ github.event.schedule }}" = "10 16 * * *" ] || [ "${{ github.event.schedule }}" = "15 17,18 * * *" ] || [ "${{ inputs.task }}" = "create-ladder" ]; then
+          if [ "${{ github.event.schedule }}" = "10 16 * * *" ] || [ "${{ github.event.schedule }}" = "15 17,18,19,20 * * *" ] || [ "${{ inputs.task }}" = "create-ladder" ]; then
             pnpm create-ladder
           fi
           # Market making: pull drifted pools back toward the model (capped; never blocks the rest).

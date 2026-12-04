@@ -38,6 +38,7 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
 .hero h1 { margin: 10px 0; max-width: 900px; font-size: clamp(30px, 5.6vw, 58px); line-height: 1.15; letter-spacing: -0.02em; }
 .hero h1 em { font-style: normal; color: var(--accent); font-family: var(--mono); font-weight: 600; }
 .sub { margin: 0; color: var(--muted); max-width: 640px; }
+.sub.vs { color: var(--text); border-left: 2px solid var(--accent); padding-left: 10px; margin-bottom: 10px; }
 
 .grid { display: grid; grid-template-columns: 1fr 1.25fr; gap: 22px; }
 @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }

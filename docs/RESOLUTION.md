@@ -22,11 +22,12 @@ Every cover market resolves by this rule. The rule is fixed when the market is c
 ## Safety rules
 
 - A sample is ignored if its confidence interval is wider than the configured limit (bad-print guard).
+- Only cross-check candles wholly inside the window count. A candle covers one minute from its open time, so one that opens before market open or ends after `endTs` holds prices from outside the contract and is ignored; the partial first minute is left to the Pyth samples. (Clarified 4 Dec 2026: earlier code also read the candle before open and the one starting at `endTs`, which could only hold a market, never settle it.)
 - If the cross-check candle low touched `B` (within a configured tolerance) but no Pyth sample did, or data has a gap longer than the configured limit, the market is **HELD**, not resolved, and flagged on the evidence page.
 
 ## Timing
 
-pm-AMM markets can only be resolved by their creator after `endTs`. So a touch on Tuesday morning pays at Tuesday's 16:00 UTC settlement, not instantly. The app stops selling cover on a market the minute a sample touches its barrier, and the keeper marks it **touched** on its next 10-minute pass. The market itself stays tradable on-chain until expiry, so anyone trading it directly can still buy YES that has effectively already won; liquidity providers bear that cost. Daily expiries keep the exposure short.
+pm-AMM markets can only be resolved by their creator after `endTs`. So a touch on Tuesday morning pays at Tuesday's 16:00 UTC settlement, not instantly. The app stops selling cover on a market the minute a sample touches its barrier, and the keeper marks it **touched** on its next 10-minute pass. pm-AMM keeps the market tradable on-chain until expiry, so on that same pass the keeper **closes** it: it withdraws all its liquidity (it is the only LP), and from then on the program rejects buys with `InsufficientLiquidity`. Withdrawing pays the keeper its share of the reserves, so closing changes nobody's payout; YES holders still claim $1 per share after resolution. The remaining exposure is the time between the touch and the keeper's pass.
 
 ## Evidence record
 

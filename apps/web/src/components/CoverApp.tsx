@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { PublicKey } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { mapAnchorError } from "@pm-amm/sdk";
-import { distancePct, priceVerdict, type Position } from "@tripwire/core";
+import { distancePct, liquidationWithExtraMargin, priceVerdict, type Position } from "@tripwire/core";
 import { CLUSTER, accountUrl, txUrl } from "@/lib/cluster";
 import { costCap, maxPayout, orderForPayout, recommend } from "@/lib/cover";
 import { marketsByPda, priceHistory, recentTrades, tradesBy, type MarketRow, type Trade } from "@/lib/data";
@@ -46,9 +46,12 @@ function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
+// Payout as a share of the collateral (or, for an imported position, the
+// amount at risk). Cover returns that money; it doesn't cover fees, funding or
+// slippage on the liquidation itself.
 const COVER_LEVELS = [
-  { label: "Half", f: 0.5 },
-  { label: "Full", f: 1 },
+  { label: "50%", f: 0.5 },
+  { label: "100%", f: 1 },
 ] as const;
 
 type Side = "long" | "short";
@@ -113,8 +116,8 @@ export function CoverApp() {
       return null;
     }
   }, [chosen, collateral, payout]);
-  // Until the user picks a size, cover defaults to Full, or to the most the pool can
-  // price when Full is too big, so the ticket never opens on a disabled button.
+  // Until the user picks a size, cover defaults to 100%, or to the most the pool can
+  // price when 100% is too big, so the ticket never opens on a disabled button.
   const [sizePicked, setSizePicked] = useState(false);
   useEffect(() => {
     if (sizePicked) return;
@@ -126,6 +129,11 @@ export function CoverApp() {
   // The barrier sits between spot and liquidation, so any liquidation implies a touch.
   const paysFirst = !!chosen && liq != null && (chosen.row.direction === "down" ? chosen.row.barrier >= liq : chosen.row.barrier <= liq);
   const farLiq = !!chosen && liq != null && spot != null && Math.abs(distancePct(spot.price, liq)) > 2.5 * Math.abs(distancePct(spot.price, chosen.row.barrier));
+
+  // The obvious alternative: put the premium into the position as extra margin.
+  const notional = imported ? imported.notionalUsd : collateral * leverage;
+  const marginAlt =
+    order && liq != null && entry > 0 && notional > 0 ? liquidationWithExtraMargin(liq, entry, notional, side, order.premium) : null;
 
   // Average cost split into the pool's current price, the fee, and the
   // price impact of this order's size, so the ladder's ¢ and the quote reconcile.
@@ -220,6 +228,12 @@ export function CoverApp() {
               <>Set a tripwire at your liquidation price.</>
             )}
           </h1>
+          {order && marginAlt != null && liq != null && chosen && !overCap && (
+            <p className="sub vs">
+              The same {usd(order.premium)} as extra margin would only move your liquidation from {usd(liq)} to {usd(marginAlt)}. As cover, it pays{" "}
+              {usd(order.shares, 0)} if SOL touches {usd(chosen.row.barrier)}.
+            </p>
+          )}
           <p className="sub">
             Tripwire doesn't stop a liquidation. It pays you when one would happen: if Pyth's SOL price touches your barrier before expiry, each share
             pays $1 at the 16:00 UTC settlement. If it doesn't, you lose only the premium.
@@ -378,7 +392,7 @@ export function CoverApp() {
                 )}
 
                 <div className="field" role="group" aria-labelledby="payout-label">
-                  <span className="flabel" id="payout-label">Payout if touched</span>
+                  <span className="flabel" id="payout-label">Payout if touched, as a share of your {imported ? "amount at risk" : "collateral"}</span>
                   <div className="seg">
                     {COVER_LEVELS.map((c) => (
                       <button key={c.f} className={coverF === c.f ? "on" : ""} onClick={() => (setCoverF(c.f), setSizePicked(true))}>
@@ -500,7 +514,7 @@ export function CoverApp() {
                 </p>
               </>
             ) : chosen ? (
-              <p className="muted">This pool can't price that much cover right now. Try Half, or a different barrier.</p>
+              <p className="muted">This pool can't price that much cover right now. Try 50%, or a different barrier.</p>
             ) : (
               <p className="muted">Pick a barrier on the chart or the ladder.</p>
             )}
@@ -525,7 +539,9 @@ export function CoverApp() {
             <p className="fine">
               {imported
                 ? "Liquidation price from Phoenix. At risk = loss between entry and liquidation on this position."
-                : "Estimated liquidation: isolated margin, 1% maintenance, fees and funding ignored."}
+                : "Estimated liquidation: isolated margin, 1% maintenance, fees and funding ignored."}{" "}
+              Cover settles on Pyth's SOL/USD, not your exchange's mark price, so near the barrier the two can briefly disagree. It returns collateral, not
+              fees, funding or slippage.
             </p>
           </aside>
         </section>

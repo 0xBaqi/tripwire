@@ -1,7 +1,7 @@
 // Create today's cover ladder for each asset. Idempotent: skips rungs that
 // already exist for the same asset, barrier and expiry.
 //
-//   ASSETS=SOL RUNGS=-5,-10,-15,5,10,15 DEPOSITS=5:500,10:250,15:100 pnpm create-ladder
+//   ASSETS=SOL RUNGS=-5,-10,-15,5,10,15 DEPOSITS=5:1000,10:750,15:400 pnpm create-ladder
 //
 // Negative rungs cover longs (touch below), positive rungs cover shorts.
 // After the standard rungs it lists the most-requested user barriers
@@ -69,7 +69,7 @@ async function main() {
   // Nearest barriers first: that's where cover demand is, so they get the
   // deepest pools and are created first if mUSDC runs short.
   const rungs = (process.env.RUNGS ?? "-5,-10,-15,5,10,15").split(",").map(Number).sort((a, b) => Math.abs(a) - Math.abs(b));
-  const deposits = depositSchedule(process.env.DEPOSITS ?? "5:500,10:250,15:100", Number(process.env.DEPOSIT_USDC ?? "150"));
+  const deposits = depositSchedule(process.env.DEPOSITS ?? "5:1000,10:750,15:400", Number(process.env.DEPOSIT_USDC ?? "150"));
   const { client, conn, keypair } = await devnetClient();
   const mint = client.collateralMint;
   const tried = { faucet: false };

@@ -77,7 +77,7 @@ Tripwire does **not** stop liquidation. It pays you when liquidation-level price
 
 1. Open **[tripwire.baronal.xyz](https://tripwire.baronal.xyz)**. A play wallet is created in your browser and funded with 1,000 mUSDC from PREDICT's faucet, plus a little devnet SOL for fees from Tripwire's gas sponsor. Nothing to install.
 2. Set **leverage** and **collateral**, or tap **Import my position from Phoenix** and paste any Solana wallet that trades Phoenix perps.
-3. Tripwire picks the barrier that triggers before your liquidation. Choose **Half** or **Full** payout, check both outcomes, and tap **Buy cover**.
+3. Tripwire picks the barrier that triggers before your liquidation. Choose a payout of **50%** or **100%** of your collateral, check both outcomes, and tap **Buy cover**.
 4. Your cover shows under **Your positions**. If SOL touches the barrier, the market resolves YES at 16:00 UTC and a **Claim** button appears.
 5. See every trade on **[/stats](https://tripwire.baronal.xyz/stats)** and every settlement decision on **[/evidence](https://tripwire.baronal.xyz/evidence)**.
 
@@ -106,7 +106,7 @@ Prefer your own wallet? **Connect wallet** works with Phantom, Solflare, Backpac
 stateDiagram-v2
     direction LR
     [*] --> Open: keeper creates ladder<br/>16:10 UTC, priced at the model
-    Open --> Touched: Pyth sample at/beyond barrier<br/>(app stops selling cover)
+    Open --> Touched: Pyth sample at/beyond barrier<br/>(app stops selling cover;<br/>keeper withdraws the pool's liquidity)
     Open --> ResolvedNO: window ends untouched<br/>and Coinbase cross-check agrees
     Open --> Held: data gap or<br/>cross-check disagrees
     Touched --> ResolvedYES: after 16:00 UTC expiry
@@ -116,8 +116,8 @@ stateDiagram-v2
     ResolvedNO --> [*]: keeper reclaims LP seed
 ```
 
-1. **Create.** Every day at 16:10 UTC the keeper reads the latest Pyth price and 24 hours of realized volatility, then opens six pm-AMM markets expiring 16:00 UTC the next day. Each pool **opens at the model's fair price**, not 50%, and the nearest barriers get the deepest seed (500 / 250 / 100 mUSDC).
-2. **Watch.** The sampler reads Pyth's on-chain SOL/USD price every minute. The keeper checks every 10 minutes and marks touched markets. The app checks every sample and locks buying immediately.
+1. **Create.** Every day at 16:10 UTC the keeper reads the latest Pyth price and 24 hours of realized volatility, then opens six pm-AMM markets expiring 16:00 UTC the next day. Each pool **opens at the model's fair price**, not 50%, and the nearest barriers get the deepest seed (1,000 / 750 / 400 mUSDC).
+2. **Watch.** The sampler reads Pyth's on-chain SOL/USD price every minute. The keeper checks every 10 minutes, marks touched markets and **closes them**: it withdraws its liquidity, so the pool can't sell YES that has already won to anyone. The app checks every sample and locks buying immediately.
 3. **Settle.** Two minutes after expiry the keeper resolves each market from the samples, cross-checked against Coinbase 1-minute candles. A cross-check can **hold** a market for review but can never settle one. The full decision is published on [/evidence](https://tripwire.baronal.xyz/evidence).
 4. **Pay.** YES holders claim $1 per share. The keeper reclaims the remaining LP seed, which funds the next day's ladder.
 
@@ -127,7 +127,7 @@ Full rule: [docs/RESOLUTION.md](docs/RESOLUTION.md).
 
 The *model* price of each barrier is the probability that SOL's running minimum (or maximum) reaches it before expiry. It assumes log-normal price moves with volatility σ from the last 24 hours of Pyth samples (reflection principle, closed form). A Broadie–Glasserman continuity correction accounts for the market settling on one-minute samples, not a continuous price. Implemented and tested in [`packages/core/src/barrier.ts`](packages/core/src/barrier.ts).
 
-The *market* price is whatever pm-AMM's pool says, and that is what you pay. Tripwire shows both. Pool prices only move when someone trades, so without help they drift: one buy can leave a rung at 31% against a 0% model, and a move in SOL can leave another at 1% against 25%. **The keeper is the market maker.** Every 10 minutes it trades any live, untouched pool that leaves the fair band (3¢ and 15%) back toward the model, capped at 50 mUSDC per pool and 150 per run, through the same public swap anyone can use. Its trades show as *keeper* in the app and are excluded from traction numbers. Planner: [`packages/core/src/rebalance.ts`](packages/core/src/rebalance.ts); task: [`apps/keeper/src/rebalance.ts`](apps/keeper/src/rebalance.ts).
+The *market* price is whatever pm-AMM's pool says, and that is what you pay. Tripwire shows both. Pool prices only move when someone trades, so without help they drift: one buy can leave a rung at 31% against a 0% model, and a move in SOL can leave another at 1% against 25%. **The keeper is the market maker.** Every 10 minutes it trades any live, untouched pool that leaves the fair band (3¢ and 15%) back toward the model, capped at 150 mUSDC per pool and 300 per run, through the same public swap anyone can use. Its trades show as *keeper* in the app and are excluded from traction numbers. Planner: [`packages/core/src/rebalance.ts`](packages/core/src/rebalance.ts); task: [`apps/keeper/src/rebalance.ts`](apps/keeper/src/rebalance.ts).
 
 ## Architecture
 
@@ -170,7 +170,7 @@ flowchart LR
 
 | Part | What it does |
 |---|---|
-| [`packages/core`](packages/core) | Pure TypeScript, no network, 26 tests: liquidation price, barrier-touch pricing, ladder construction, cover planning, resolution rule. |
+| [`packages/core`](packages/core) | Pure TypeScript, no network, 55 tests: liquidation price, barrier-touch pricing, ladder construction, cover planning, market making, and the resolution rule including window boundaries and messy data. |
 | [`apps/web`](apps/web) | Next.js on Vercel. Play wallet (PREDICT's burner kit) and wallet-standard wallets; exact pm-AMM quotes; Phoenix import; gas top-up; live share card. |
 | [`apps/sampler`](apps/sampler) | Cloudflare Worker cron. Reads Pyth Push Oracle accounts on mainnet (checks they're owned by the Pyth Receiver, reads two shards, keeps the newest verified update) and stores one sample per asset per minute. |
 | [`apps/keeper`](apps/keeper) | Node scripts on GitHub Actions. The only place that signs: ladder creation, touch marking, resolution with evidence, LP seed reclaim, trade indexing. Refuses to run unless the RPC's genesis hash is devnet's. |
@@ -200,10 +200,10 @@ The risk is the seed liquidity. The pools lose money to traders who know more th
 Stated plainly, because they matter:
 
 - **Pays at expiry, not at the touch.** pm-AMM markets resolve only after they end, so a morning touch pays at 16:00 UTC.
-- **Touched pools stay tradable on-chain.** The app stops selling cover on a touched market, but anyone calling the program directly can still buy YES that has effectively won until expiry, at the liquidity providers' cost. Daily expiries keep that window short. Early resolution or a trading halt would close it; that's an open question for PREDICT.
+- **A touched pool is open for up to 10 minutes.** pm-AMM can't halt trading or resolve before expiry, so a touched pool would stay tradable on-chain until 16:00 UTC, and anyone calling the program directly could buy YES that has already won. The keeper closes it on its next pass by withdrawing all its liquidity (it is the only LP), after which the program rejects every buy with `InsufficientLiquidity`; this was verified against live devnet pools by simulation. Withdrawing gives the keeper its exact share of the reserves, so closing costs nothing. The gap left is the keeper's schedule: up to 10 minutes, longer if GitHub Actions runs late. A trading halt or early resolution in pm-AMM would close it fully.
 - **Trusted resolver.** On pm-AMM the market creator resolves. Tripwire's keeper does, and every decision is published with its evidence.
 - **One-minute samples.** A wick that lives between two samples can be missed. The Coinbase cross-check catches that case and holds the market instead of settling it.
-- **Pool depth caps cover size.** Pools are seeded with hundreds of mUSDC, so cover beyond a few hundred dollars per barrier gets expensive. The capacity guard says so instead of quoting it.
+- **Pool depth caps cover size.** Seeds are 400 to 1,000 mUSDC per barrier. On live pools that prices $200 of cover at about 27¢ per $1 on a 22¢ pool (-5%) and 3–4¢ on a 1¢ pool (-10%); much past $500, slippage dominates. The capacity guard says so instead of quoting it.
 - **Liquidation price is estimated** (isolated margin, 1% maintenance) unless you import a Phoenix position, which uses Phoenix's own number.
 - **SOL only**, one daily expiry. ETH and BTC were cut to keep liquidity concentrated.
 - **The keeper is the only market maker.** It pulls pools back toward the model every 10 minutes, within caps, and tops itself up from the devnet faucet. When the model is wrong it loses money, and on Dec 3 it ran out of trading budget for about seven hours: pools drifted far from the model and one outside buyer paid around 29¢ per $1 on a barrier the model put near 0%. The auto top-up and a low-budget warning came out of that. The ladder now tags any rung that's overpriced or too thin for your size.
@@ -239,12 +239,12 @@ pnpm typecheck
 cd apps/web && pnpm dev
 
 # keeper tasks (devnet; need Supabase service key and a keypair, see .env.example)
-cd apps/keeper && pnpm resolve        # mark touches, resolve, reclaim seed
+cd apps/keeper && pnpm resolve        # mark and close touches, resolve, reclaim seed
 cd apps/keeper && pnpm create-ladder  # today's ladder
 cd apps/keeper && pnpm index-trades   # trades into Supabase for /stats
 ```
 
-Deployments: `apps/web` on Vercel from `main`; `apps/sampler` via the *Deploy sampler* workflow; the keeper on the *Keeper* workflow (every 10 minutes, plus daily ladder runs at 16:10, 17:15 and 18:15 UTC).
+Deployments: `apps/web` on Vercel from `main`; `apps/sampler` via the *Deploy sampler* workflow; the keeper on the *Keeper* workflow (every 10 minutes, plus daily ladder runs at 16:10 UTC and fill runs at 17:15–20:15 UTC).
 
 ## Built before vs during the hackathon
 

@@ -15,6 +15,19 @@ export function liquidationPrice(p: Position, maintenanceMargin = 0.01): number 
   return p.side === "long" ? p.entryPrice * (1 - move) : p.entryPrice * (1 + move);
 }
 
+/**
+ * Where the liquidation price moves if `extraUsd` is added as margin instead
+ * of buying cover. A position of `notionalUsd` at `entryPrice` holds
+ * notional/entry units, so each extra dollar of margin absorbs 1/units more of
+ * an adverse move. Linear, so it holds for isolated and cross margin alike
+ * (fees and funding ignored, as above).
+ */
+export function liquidationWithExtraMargin(liq: number, entryPrice: number, notionalUsd: number, side: Position["side"], extraUsd: number): number {
+  if (!(notionalUsd > 0 && entryPrice > 0)) throw new Error("notional and entry must be > 0");
+  const shift = (extraUsd * entryPrice) / notionalUsd;
+  return side === "long" ? Math.max(0, liq - shift) : liq + shift;
+}
+
 /** Percentage distance from spot to a level, signed (negative = below). */
 export function distancePct(spot: number, level: number): number {
   return (level / spot - 1) * 100;

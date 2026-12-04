@@ -29,6 +29,9 @@ export const DEFAULT_RESOLUTION_CONFIG: ResolutionConfig = {
   crossCheckTolerance: 0.001,
 };
 
+/** Cross-check candles are one minute long; `Candle.ts` is the candle's open. */
+export const CANDLE_SECS = 60;
+
 const touches = (price: number, m: Pick<CoverMarket, "barrier" | "direction">) =>
   m.direction === "down" ? price <= m.barrier : price >= m.barrier;
 
@@ -63,8 +66,12 @@ export function resolveMarket(
   }
 
   const tol = m.direction === "down" ? m.barrier * (1 + cfg.crossCheckTolerance) : m.barrier * (1 - cfg.crossCheckTolerance);
+  // A candle covers [ts, ts + 60). Only candles wholly inside the window count:
+  // one that starts before open or ends after expiry contains prices from
+  // outside the contract and must not hold a market. The partial first minute
+  // (markets open mid-minute) is left to the Pyth samples.
   const disagree = candles
-    .filter((c) => c.ts >= m.openTs - 60 && c.ts <= m.endTs)
+    .filter((c) => c.ts >= m.openTs && c.ts + CANDLE_SECS <= m.endTs)
     .find((c) => (m.direction === "down" ? c.low <= tol : c.high >= tol));
   if (disagree) {
     const v = m.direction === "down" ? disagree.low : disagree.high;

@@ -1,9 +1,16 @@
 // Every run:
 //  1. Mark live markets "touched" as soon as a valid Pyth sample hits the
 //     barrier, so the web app stops selling cover that has already paid out.
-//  2. Resolve expired markets by the rule in docs/RESOLUTION.md, store the
+//  2. Close touched markets: withdraw the keeper's liquidity so nobody can buy
+//     YES that has already won. pm-AMM can't halt trading or resolve before
+//     expiry, so without this a touched pool stays tradable until 16:00 UTC
+//     for anyone calling the program directly. The keeper is the only LP, and
+//     a withdrawal hands it its exact share of the reserves, so closing costs
+//     nothing; matched YES+NO pairs go straight back to mUSDC and the winning
+//     remainder is claimed after resolution (step 4).
+//  3. Resolve expired markets by the rule in docs/RESOLUTION.md, store the
 //     evidence, and send resolveMarket on devnet. HELD markets wait for a human.
-//  3. Recycle the keeper's seed liquidity from recently resolved markets:
+//  4. Recycle the keeper's seed liquidity from recently resolved markets:
 //     claimLpResiduals pays the LP share out as YES/NO tokens, then
 //     claimWinnings turns the winning side back into mUSDC. Without this the
 //     daily seed stays locked in the vault. Idempotent: driven by on-chain state.
@@ -60,6 +67,28 @@ async function markTouched(now: number) {
   }
 }
 
+/** Step 2. Idempotent: a closed market has no keeper LP shares left. */
+async function closeTouched(now: number, { conn, keypair, client }: Keeper) {
+  if ((process.env.CLOSE_TOUCHED ?? "on") === "off") return;
+  const touched = await marketsWhere(`status=eq.touched&end_ts=gt.${now}`);
+  for (const m of touched) {
+    const market = new PublicKey(m.market_pda);
+    try {
+      const [onchain, lp] = await Promise.all([client.fetchMarket(market), client.fetchLpPosition(market, keypair.publicKey)]);
+      if (!onchain || onchain.resolved) continue;
+      const shares = lp ? BigInt(lp.shares.toString()) : 0n;
+      if (shares === 0n) continue;
+      const sig = await client.send.withdrawLiquidity(market, lp!.shares);
+      const others = BigInt(onchain.totalLpShares.toString()) - shares;
+      console.log(`closed ${m.name}: withdrew keeper liquidity ${sig}${others > 0n ? " (::warning:: other LPs remain; their liquidity stays tradable)" : ""}`);
+      const pairs = [await tokenBalance(conn, client.yesMint(market), keypair.publicKey), await tokenBalance(conn, client.noMint(market), keypair.publicKey)].reduce((a, b) => (a < b ? a : b));
+      if (pairs > 0n) console.log(`  redeemed ${Number(pairs) / 1e6} pairs to mUSDC ${await client.send.redeemPair(market, Number(pairs))}`);
+    } catch (e) {
+      console.error(`close ${m.name} failed`, mapAnchorError(e)?.name ?? String(e).slice(0, 160));
+    }
+  }
+}
+
 async function settle(m: MarketRow, r: Resolution, client: Keeper["client"], extra: object = {}) {
   const evidence = { rule: "docs/RESOLUTION.md", config: DEFAULT_RESOLUTION_CONFIG, decision: r, decidedAt: new Date().toISOString(), ...extra };
   if (r.status === "HELD") {
@@ -96,6 +125,7 @@ async function main() {
   }
 
   await markTouched(now);
+  await closeTouched(now, keeper);
 
   const due = await marketsWhere(`status=in.(open,touched)&end_ts=lte.${now - SETTLE_DELAY_SECS}`);
   for (const m of due) {
