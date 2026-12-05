@@ -187,13 +187,21 @@ More, including the design decisions: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.m
 
 ## How Tripwire makes money
 
-On devnet it makes nothing: every trade uses test money. On mainnet the model is already in pm-AMM:
+On devnet it makes nothing: every trade uses test money. On mainnet Tripwire plays two roles, and they earn very differently.
 
-- **Creator fees.** Every pm-AMM swap pays a 2% fee on the USDC side. Half goes to PREDICT's DAO and half to the **market creator**. Tripwire's keeper creates every market, so Tripwire earns 1% of all cover bought or sold, in USDC, at the moment of each trade. It does not depend on who wins.
-- **Market making.** The keeper seeds each pool and trades drifted pools back to the model (see [Pricing](#pricing)). When it buys cover that is cheap against the model, it expects to profit; when it sells overpriced cover down, buyers get fair prices.
-- **Distribution.** The natural next step is cover inside the perps venue itself. A trader opens a position on Phoenix and is offered cover for their actual liquidation price, with the venue sharing Tripwire's creator fees.
+- **Market creator: 1% of volume.** pm-AMM charges 2% on the USDC side of every swap, half to PREDICT's DAO and half to the market's creator. Tripwire's keeper creates every market, so it earns 1% of all cover bought or sold, in USDC, whoever wins.
+- **Underwriter: the premium.** The keeper is also the only liquidity provider, and the LP gets none of that fee. Its only income is the gap between what cover sells for and what it pays out. Priced exactly at the model, that gap is zero on average, and negative against traders who know more than the model.
 
-The risk is the seed liquidity. The pools lose money to traders who know more than the model (for example, someone who sees a crash coming), so the creator fees have to outweigh what the pools give up. Pricing every pool from realized volatility, pulling pools back to the model and capping seed sizes are how Tripwire keeps that loss small. Whether fees beat it at scale is the open question that real volume will answer.
+So the fee is a floor, not the business. An early tester said it plainly (see [Early users](#early-users)): 1% can't cover what the pools lose to smart traders. He's right. On devnet so far, outside traders paid **$129.13** for cover and got back **$326.99** (one payout and one sale), net **+$197.86**, while Tripwire's creator share of their fees was **$1.70**. Six trades prove nothing statistically, but they show the shape: one paid claim is worth about a hundred trades' worth of fees.
+
+What has to make the underwriting side pay (not built yet; this is the plan):
+
+- **Charge a premium over the model.** Insurers load their premiums, and option sellers earn the gap between implied and realized volatility. Tripwire prices from realized volatility with no load, which gives that edge away. In a pool, a higher YES price means a cheaper NO, and anyone can buy NO. But NO buyers pay the 2% fee too, so the keeper can hold YES above the model by about that fee before NO becomes a free trade: around 1.5¢ on a 20¢ cover, and far more on distant barriers, where NO costs nearly $1.
+- **Close the free options.** Three gaps let a fast trader buy cover worth more than its price: a touched pool before the keeper closes it (up to 10 minutes today), a pool priced up to 10 minutes ago while SOL runs at the barrier, and rungs left unrebalanced when the keeper is out of budget (Dec 3). The fixes: let the 1-minute sampler trigger the close as soon as it sees a touch, pull liquidity when spot is within a small distance of the barrier (cover sold on a house that's already burning isn't insurance), and reprice when the price moves rather than on a clock.
+- **Bound the loss.** The keeper can lose at most what it seeds plus its rebalancing budget: 1,000 / 750 / 400 mUSDC per rung, about 4,300 mUSDC for the standard six-rung ladder. That's the capital at risk per day, and it's known in advance.
+- **Distribution.** Cover offered inside the perps venue, with the venue sharing the creator fee. Volume makes the fee matter, but only once the underwriting side stops leaking.
+
+Whether loaded premiums beat informed flow at scale is the open question. Devnet can't answer it; real traders and real money will.
 
 ## Known limits
 
@@ -216,9 +224,19 @@ The full loop has run on devnet with real outcomes on both sides:
 - **Dec 2:** all 9 markets resolved **NO** (SOL never reached a barrier).
 - **Dec 3:** SOL fell to about $62.44. **SOL ≤ $68.78** and **SOL ≤ $65.16** resolved **YES** ([resolve](https://solscan.io/tx/8YsGEmE6P21pjM3bEERZUjAhz935d297KXkPqrm5Q4ozpf8mPdXwbazLCQAjnCB7Rke67oqQrRTrbGU4rmoZ7vN?cluster=devnet), [resolve](https://solscan.io/tx/5ihKi2MvZybAQutYUgaQ9ULpxdJuGNNc7QcDH3CDwvvqmtHxEwCE778r8DUwMBXxktCt85tdu9ZMmsxnsm78LzHz?cluster=devnet)); the other four resolved NO.
 - **Payouts:** the keeper, which held YES from market making, claimed **$266.78** on $68.78 ([claim](https://solscan.io/tx/3bBTE7k8YbUmtUR2amL5Ki1N9gmpc19LnVv7eAvB2ynx3Ne18M2jinJzpQSqC38zsMyDKTLwYQVELz1MVXwM8xb8?cluster=devnet)) and **$305.61** on $65.16 ([claim](https://solscan.io/tx/2Qe65TjMLcYzZzQVtsoxAAWPU94AgfjkvhBp9pgjeW9e9ybbKXrM8y34GFTYhFa5cAr3bhookXQjNimc89A3uNCy?cluster=devnet)). Those are our own wallet, so they prove the claim path but not an outside payout.
-- **Outside payout pending:** an outside trader holds 286.99 YES on $68.78, bought for $54.87. The market's vault holds exactly 286.99 mUSDC for him, but he hasn't claimed yet. /stats will show it once he does.
+- **Outside payout:** an outside trader bought 286.99 YES on $68.78 for $54.87 and claimed **$286.99** from his own wallet on Dec 4, with no help from the keeper ([claim](https://solscan.io/tx/5pFAgFxD4iT5aopay29EsjWqPD6KQ44K3T6MtPNmTtfQ4Zr93qDwtYtNabN15UaAL9pb9LpktrtUpCX84K8S9qck?cluster=devnet)). Net **+$232.12**.
+- **Dec 4, close on touch:** SOL touched **$64.98** at 14:39 UTC. The keeper withdrew its liquidity ([withdraw](https://solscan.io/tx/628P5ShCo7SQ48nvkzFfg6xQH5t1QX1GgqvVV6yq1H3ETmYh496W79bYcAsU8F7PUxRkueHDDZRhZpdkoo7qZwhZ?cluster=devnet)), which closes the pool to new buys, redeemed its matched pairs ([redeem](https://solscan.io/tx/J5VCd6bCRVCG1Rmi1rD2zEE3dfoPNL2vnYSuyhPgLY93hBVpkMnXXEbd8P3TVBc4qbvgBCJxZCXU3BS9ScRmGZk?cluster=devnet)), and the market resolved YES at 16:00.
 
 Every decision, with its Pyth print, samples checked and transactions, is on [/evidence](https://tripwire.baronal.xyz/evidence).
+
+## Early users
+
+Three outside wallets have traded so far, all on devnet with test money. What they did shaped the build:
+
+- **Cover that paid.** One trader bought 286.99 YES on SOL ≤ $68.78 for $54.87. SOL touched it at 05:30 UTC on Dec 3, and he claimed $286.99 himself. He also bought cover on SOL ≥ $79.64, which expired worthless, so his record has a real loss in it too.
+- **Overpriced cover.** Another bought deep cover on SOL ≤ $58.14 twice. The second buy paid about 29¢ per $1 on a barrier the model put near 0%, because the keeper had run out of budget and the pool had drifted. That led to the keeper's auto top-up, the low-budget warning and the ladder's "overpriced" tag.
+- **Cover sold too early.** A third bought 186.23 YES on SOL ≤ $64.98 and sold it 40 minutes later for about what he paid. SOL touched that barrier at 14:39 the same day and it resolved YES. Cover only pays if it's still held at expiry.
+- **"How does this make money?"** A tester asked it directly and argued that a 1% creator fee can't outweigh what the pools lose to smart traders. That question rewrote [How Tripwire makes money](#how-tripwire-makes-money) around the underwriting side, with the real numbers.
 
 ## Traction
 
