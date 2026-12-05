@@ -69,7 +69,7 @@ flowchart TB
 | Time | What happens |
 |---|---|
 | every minute | Sampler stores a Pyth sample per asset. |
-| every 10 min | Keeper marks touched markets and withdraws their liquidity so they can't sell YES that has already won, resolves any market more than 2 minutes past expiry, reclaims LP seed from markets resolved in the last 3 days, then indexes new trades. |
+| every 10 min, and at once when the sampler sees a sample cross a live barrier | Keeper marks touched markets and withdraws their liquidity so they can't sell YES that has already won, resolves any market more than 2 minutes past expiry, reclaims LP seed from markets resolved in the last 3 days, then indexes new trades. |
 | 16:00 | The day's ladder expires. |
 | 16:10 | Keeper resolves it, reclaims its seed, then creates the next ladder. Barriers are ±5/10/15% of the latest Pyth price; seeds are 1,000/750/400 mUSDC; each pool opens at the model's fair price using 24 hours of realized volatility. |
 | 17:15–20:15 | Fill runs create any barriers skipped because mUSDC ran short (the faucet allows 1,000 mUSDC per hour). |
