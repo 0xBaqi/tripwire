@@ -240,7 +240,7 @@ export function CoverApp() {
           </p>
           <p className="headlinks">
             <a href="/tripwire-demo.mp4" target="_blank" rel="noreferrer">
-              ▶ Watch the 2:43 demo
+              ▶ Watch the 2:16 demo
             </a>
             <a href="#how">How it works</a>
             <a href="/evidence">Settlement evidence</a>
