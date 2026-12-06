@@ -24,7 +24,8 @@ const KEEPER_WORKFLOW = "https://api.github.com/repos/0xBaqi/tripwire/actions/wo
 export function keeperTask(d: Date): "resolve" | "create-ladder" | null {
   const h = d.getUTCHours();
   const m = d.getUTCMinutes();
-  if ((h === 16 && m === 10) || ((h === 17 || h === 18) && m === 15)) return "create-ladder";
+  // 16:10 creates the ladder; 17:15–20:15 fill rungs skipped for lack of mUSDC.
+  if ((h === 16 && m === 10) || (h >= 17 && h <= 20 && m === 15)) return "create-ladder";
   if (m % 10 === 0) return "resolve";
   return null;
 }
