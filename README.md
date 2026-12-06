@@ -9,7 +9,7 @@ Set a tripwire at your liquidation price. If SOL touches it before expiry, your 
 
 <p align="center">
   <a href="https://tripwire.baronal.xyz"><b>Live app</b></a> ·
-  <a href="https://tripwire.baronal.xyz/tripwire-demo.mp4"><b>Demo video (2:16, narrated)</b></a> ·
+  <a href="https://youtu.be/cMLhSR9yMzE"><b>Demo video (2:16, narrated)</b></a> ·
   <a href="https://tripwire.baronal.xyz/stats">Stats</a> ·
   <a href="https://tripwire.baronal.xyz/evidence">Resolution evidence</a> ·
   <a href="docs/ARCHITECTURE.md">Architecture</a> ·
