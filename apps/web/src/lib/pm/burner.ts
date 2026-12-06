@@ -113,7 +113,14 @@ export async function fundBurner(connection: Connection, owner: PublicKey): Prom
     const body = await res.json();
     if (!res.ok) {
       const retry = Number(res.headers.get("Retry-After")) || undefined;
-      return { funded: false, reason: body.error ?? `faucet ${res.status}`, retryAfterSecs: retry };
+      const refused: FundResult = { funded: false, reason: body.error ?? `faucet ${res.status}`, retryAfterSecs: retry };
+      // Tripwire change: PREDICT's faucet has a daily cap shared by every project.
+      // When it's hit, a new wallet gets a smaller amount from Tripwire's sponsor.
+      if (res.status === 429) {
+        const backup = await fundFromSponsor(connection, owner);
+        if (backup) return backup;
+      }
+      return refused;
     }
     await connection.confirmTransaction(body.signature, "confirmed");
     return { funded: true, signature: body.signature, usdc: body.amount, sol: body.sol ?? 0 };
@@ -121,6 +128,23 @@ export async function fundBurner(connection: Connection, owner: PublicKey): Prom
     // fetch() only throws on network / CORS failures, with a cryptic message.
     const msg = e instanceof Error ? e.message : String(e);
     return { funded: false, reason: `faucet unreachable (${msg})` };
+  }
+}
+
+/** Tripwire's backup faucet (app/api/fund). Null when it can't help, so the original refusal shows. */
+async function fundFromSponsor(connection: Connection, owner: PublicKey): Promise<FundResult | null> {
+  try {
+    const res = await fetch("/api/fund", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ wallet: owner.toBase58() }),
+    });
+    if (!res.ok) return null;
+    const body = (await res.json()) as { signature: string; amount: number; sol: number };
+    await connection.confirmTransaction(body.signature, "confirmed");
+    return { funded: true, signature: body.signature, usdc: body.amount, sol: body.sol };
+  } catch {
+    return null;
   }
 }
 

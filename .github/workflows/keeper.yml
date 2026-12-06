@@ -12,6 +12,12 @@ on:
       task:
         description: "resolve | create-ladder | fund-sponsor"
         default: resolve
+      fund_sol:
+        description: "fund-sponsor only: devnet SOL to send"
+        default: "0"
+      fund_usdc:
+        description: "fund-sponsor only: mUSDC to send"
+        default: "0"
 
 concurrency:
   group: keeper
@@ -34,6 +40,8 @@ jobs:
       # Web app gas drip wallet (apps/web/src/app/api/gas). Public key only.
       INTERNAL_WALLETS: ${{ vars.INTERNAL_WALLETS || '' }}
       SPONSOR_PUBKEY: HJBsdbcqeEmv5vxcjU4SWJf5EpQCvxwVfkqEHQj3xthe
+      FUND_SOL: ${{ inputs.fund_sol || '0' }}
+      FUND_USDC: ${{ inputs.fund_usdc || '0' }}
       REBALANCE: ${{ vars.REBALANCE || 'on' }}
       REBALANCE_POOL_CAP: ${{ vars.REBALANCE_POOL_CAP || '150' }}
       REBALANCE_RUN_CAP: ${{ vars.REBALANCE_RUN_CAP || '300' }}

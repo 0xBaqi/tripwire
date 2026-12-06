@@ -53,7 +53,7 @@ flowchart TB
 | `packages/core` | anywhere | Pure TypeScript, no network, tested: liquidation price, barrier-touch fair price (reflection principle with a Broadie–Glasserman correction for one-minute sampling), ladder construction, cover planning, the resolution rule. |
 | `apps/web` | Vercel | Next.js App Router. Reads markets and samples from Supabase with the public key, pool state from the chain, and signs swaps and claims in the user's wallet. Three server routes, listed below. |
 | `apps/sampler` | Cloudflare Workers | Per-minute cron. One batched RPC call reads the Pyth Push Oracle accounts for SOL, ETH and BTC on mainnet (shards 0 and 7). It checks each account is owned by the Pyth Receiver (`rec5EKMG…`) and fully verified, keeps the newest update per asset, and writes it to `price_samples`. |
-| `apps/keeper` | GitHub Actions | The only component that signs. `resolve` marks touches and closes touched pools (withdraws keeper liquidity), resolves expired markets with evidence and reclaims LP seed. `index-trades` reads every swap and claim on Tripwire markets into `trades`. `create-ladder` opens the next day's ladder. `fund-sponsor` tops up the web gas sponsor. All tasks refuse to run unless the RPC's genesis hash is devnet's. |
+| `apps/keeper` | GitHub Actions | The only component that signs. `resolve` marks touches and closes touched pools (withdraws keeper liquidity), resolves expired markets with evidence and reclaims LP seed. `index-trades` reads every swap and claim on Tripwire markets into `trades`. `create-ladder` opens the next day's ladder. `fund-sponsor` tops up the web sponsor with SOL and mUSDC. All tasks refuse to run unless the RPC's genesis hash is devnet's. |
 | `supabase/` | Supabase | `markets`, `price_samples`, `trades`, the `trade_stats` view. Row-level security: public read, writes only with the service key. |
 
 ### Web server routes
@@ -61,6 +61,7 @@ flowchart TB
 | Route | Why it exists |
 |---|---|
 | `/api/gas` | PREDICT's faucet sends mUSDC but skips SOL when its reserve is low, and a wallet with no SOL can't pay fees. This sends 0.015 devnet SOL from a separate sponsor wallet (never the keeper), only to wallets that already hold mUSDC and are nearly out of SOL. It never lets the sponsor drop below a floor. |
+| `/api/fund` | PREDICT's devnet faucet has a daily cap shared by every project using it. When it refuses with 429, a brand-new play wallet gets 100 mUSDC and fee SOL from the same sponsor wallet instead. One claim per wallet (only wallets that never held mUSDC), and it stops when the sponsor runs low. |
 | `/api/import/phoenix` | Reads a wallet's open Phoenix perps positions from Phoenix's public API (mainnet, read-only). Returns side, entry, notional and Phoenix's own liquidation price. It runs server-side so the browser doesn't depend on Phoenix's CORS policy. Nothing is signed or stored. |
 | `/opengraph-image` | Link-preview card of today's crash and pump odds, built from live pools and refreshed every 5 minutes. |
 
