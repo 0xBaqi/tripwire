@@ -67,7 +67,7 @@ Tripwire does **not** stop liquidation. It pays you when liquidation-level price
 
 | Your positions | Live stats | Resolution evidence |
 |---|---|---|
-| <img src="docs/img/positions.png" alt="Positions tab: cover held, payout, premium paid, status" /> | <img src="docs/img/stats.png" alt="Stats page: traders, cover bought, volume, fees, payouts" /> | <img src="docs/img/evidence.png" alt="Evidence page: rule, window, running extreme, samples checked, transactions" /> |
+| <img src="docs/img/positions.png" alt="Positions tab: cover held, payout, premium paid, status" /> | <img src="docs/img/stats.png" alt="Stats page: real demand (traders, cover paid for, paid back, fee) kept apart from the Dec 6 stress test" /> | <img src="docs/img/evidence.png" alt="Evidence page: rule, window, running extreme, samples checked, transactions" /> |
 
 **Share card.** Every shared link previews today's live odds:
 
@@ -233,7 +233,7 @@ Every decision, with its Pyth print, samples checked and transactions, is on [/e
 
 ## Early users
 
-Five outside wallets have traded so far, all on devnet with test money. What they did shaped the build:
+Five outside wallets have traded so far, all on devnet with test money: three bought cover for themselves, and two ran the Dec 6 stress test. What they did shaped the build:
 
 - **Cover that paid.** One trader bought 286.99 YES on SOL ≤ $68.78 for $54.87. SOL touched it at 05:30 UTC on Dec 3, and he claimed $286.99 himself. He also bought cover on SOL ≥ $79.64, which expired worthless, so his record has a real loss in it too.
 - **Overpriced cover.** Another bought deep cover on SOL ≤ $58.14 twice. The second buy paid about 29¢ per $1 on a barrier the model put near 0%, because the keeper had run out of budget and the pool had drifted. That led to the keeper's auto top-up, the low-budget warning and the ladder's "overpriced" tag.
