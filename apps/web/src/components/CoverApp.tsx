@@ -259,6 +259,14 @@ export function CoverApp() {
             <a href="#how">How it works</a>
             <a href="/evidence">Settlement evidence</a>
           </p>
+          <p className="note proof">
+            Paid out on-chain: an outside trader paid {usd(54.87)} for cover on SOL ≤ {usd(68.78)}. Pyth touched it on Dec 3, and he claimed{" "}
+            <strong>{usd(286.99)}</strong> from his own wallet.{" "}
+            <a href={PROOF_CLAIM} target="_blank" rel="noreferrer">
+              Claim tx ↗
+            </a>{" "}
+            · <a href="/evidence">Pyth evidence</a>
+          </p>
         </section>
 
         <section className="statstrip">
@@ -589,6 +597,11 @@ export function CoverApp() {
             <h3>Settled by Pyth</h3>
             <p>Pyth's on-chain SOL price is read every minute. A touch closes the market to new cover; the keeper resolves at 16:00 UTC, publishes the evidence, and YES holders claim.</p>
           </div>
+          <div className="step">
+            <span className="num">?</span>
+            <h3>Why not just lower leverage?</h3>
+            <p>Lower leverage shrinks every trade, every day. Cover keeps your full size and caps the loss for one window you pick, like a CPI print or FOMC, and you pay only for that window. It pays back after a liquidation. It doesn't prevent one.</p>
+          </div>
         </section>
       </main>
 
@@ -596,6 +609,10 @@ export function CoverApp() {
     </div>
   );
 }
+
+// The first outside payout (Dec 3 touch, claimed Dec 4). Devnet, whatever cluster the app runs on.
+const PROOF_CLAIM =
+  "https://solscan.io/tx/5pFAgFxD4iT5aopay29EsjWqPD6KQ44K3T6MtPNmTtfQ4Zr93qDwtYtNabN15UaAL9pb9LpktrtUpCX84K8S9qck?cluster=devnet";
 
 function oddsText(rungs: Rung[]): string {
   const day = new Date(Math.min(...rungs.map((r) => r.row.end_ts)) * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });

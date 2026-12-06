@@ -3,12 +3,40 @@
 // own wallets (keeper, gas sponsor, test wallets) are excluded.
 import { useEffect, useState } from "react";
 import { accountUrl, txUrl, CLUSTER } from "@/lib/cluster";
-import { internalTradeCount, recentMarkets, recentTrades, tradeStats, type MarketRow, type Trade, type TradeStats } from "@/lib/data";
+import { internalTradeCount, recentMarkets, recentTrades, type MarketRow, type Trade } from "@/lib/data";
 import { ago, marketLabel, short, usd } from "./fmt";
 import { SiteFooter, SiteHeader } from "./SiteHeader";
 
+// Dec 6 stress test: two testers deliberately bought far above the model to
+// break the pools. Real trades, but not demand, so they're counted apart.
+const STRESS_WALLETS = new Set(["3wffLoBxZoCTddUFWkguJFyxEQ12VhpUjvyJK4ryJd8B", "EeYCWfS7sH68vo8mAc96CtgpdpgvZeexd39BL5EK1Q9N"]);
+const STRESS_FROM = Date.UTC(2026, 11, 6, 8, 0) / 1000;
+const STRESS_TO = Date.UTC(2026, 11, 6, 10, 0) / 1000;
+const isStress = (t: Trade) => STRESS_WALLETS.has(t.trader) && t.ts >= STRESS_FROM && t.ts < STRESS_TO;
+
+interface Split {
+  wallets: number;
+  buys: number;
+  paidIn: number;
+  sold: number;
+  claimed: number;
+  fees: number;
+}
+
+function split(trades: Trade[]): Split {
+  const s: Split = { wallets: new Set(trades.map((t) => t.trader)).size, buys: 0, paidIn: 0, sold: 0, claimed: 0, fees: 0 };
+  for (const t of trades) {
+    s.fees += t.fee ?? 0;
+    if (t.kind === "buy") {
+      s.buys++;
+      s.paidIn += t.usdc;
+    } else if (t.kind === "sell") s.sold += t.usdc;
+    else s.claimed += t.usdc;
+  }
+  return s;
+}
+
 export function StatsView() {
-  const [stats, setStats] = useState<TradeStats | null>(null);
   const [trades, setTrades] = useState<Trade[]>([]);
   const [markets, setMarkets] = useState<Map<string, MarketRow>>(new Map());
   const [internal, setInternal] = useState(0);
@@ -17,9 +45,8 @@ export function StatsView() {
 
   useEffect(() => {
     const load = () =>
-      Promise.all([tradeStats(), recentTrades(50), recentMarkets(Math.floor(Date.now() / 1000) - 30 * 86_400), internalTradeCount()])
-        .then(([s, t, m, i]) => {
-          setStats(s);
+      Promise.all([recentTrades(1000), recentMarkets(Math.floor(Date.now() / 1000) - 30 * 86_400), internalTradeCount()])
+        .then(([t, m, i]) => {
           setTrades(t);
           setMarkets(new Map(m.map((r) => [r.market_pda, r])));
           setInternal(i);
@@ -33,6 +60,9 @@ export function StatsView() {
   }, []);
 
   const sym = CLUSTER.usdcSymbol;
+  const demand = split(trades.filter((t) => !isStress(t)));
+  const stress = split(trades.filter(isStress));
+  const lastTs = trades[0]?.ts;
   return (
     <div className="page">
       <SiteHeader />
@@ -48,40 +78,63 @@ export function StatsView() {
 
         {error && <p className="warn">{error}</p>}
 
-        <section className="kpis">
-          <div className="kpi">
-            <span>Traders</span>
-            <strong>{stats ? stats.traders : "—"}</strong>
-            <small>unique wallets</small>
-          </div>
-          <div className="kpi">
-            <span>Cover bought</span>
-            <strong>{stats ? stats.cover_buys : "—"}</strong>
-            <small>{stats ? `${stats.trades} trades incl. sells` : ""}</small>
-          </div>
-          <div className="kpi">
-            <span>Volume</span>
-            <strong>{stats ? usd(stats.volume_usdc, 0) : "—"}</strong>
-            <small>{sym} through pm-AMM</small>
-          </div>
-          <div className="kpi">
-            <span>Fees</span>
-            <strong>{stats ? usd(stats.fees_usdc) : "—"}</strong>
-            <small>2% swap fee: half to PREDICT's DAO, half to Tripwire as market creator</small>
-          </div>
-          <div className="kpi">
-            <span>Paid out</span>
-            <strong>{stats ? usd(stats.paid_out_usdc, 0) : "—"}</strong>
-            <small>
-              claimed by outside traders. Every settlement payout, ours included, is on <a href="/evidence">Evidence</a>
-            </small>
-          </div>
-        </section>
+        {loaded && !error && (
+          <>
+            <section className="card accent">
+              <div className="cardhead">
+                <h2>Real demand</h2>
+                <span className="muted">outside traders buying cover for themselves</span>
+              </div>
+              <div className="kpis">
+                <div className="kpi">
+                  <span>Traders</span>
+                  <strong>{demand.wallets}</strong>
+                  <small>outside wallets</small>
+                </div>
+                <div className="kpi">
+                  <span>Paid for cover</span>
+                  <strong>{usd(demand.paidIn)}</strong>
+                  <small>{demand.buys} buys, test {sym}</small>
+                </div>
+                <div className="kpi">
+                  <span>Paid back</span>
+                  <strong>{usd(demand.claimed + demand.sold)}</strong>
+                  <small>
+                    {usd(demand.claimed)} claimed after a touch{demand.sold ? `, ${usd(demand.sold)} sold back` : ""}
+                  </small>
+                </div>
+                <div className="kpi">
+                  <span>Tripwire's fee</span>
+                  <strong>{usd(demand.fees / 2)}</strong>
+                  <small>1% creator share. The other 1% goes to PREDICT's DAO</small>
+                </div>
+              </div>
+              <p className="sub">
+                Small numbers, all devnet test money. The point is the loop: a trader bought cover, SOL touched the barrier, and he claimed
+                the payout from his own wallet. Every settlement is on <a href="/evidence">Evidence</a>.
+              </p>
+            </section>
+
+            {stress.buys > 0 && (
+              <section className="card dim">
+                <div className="cardhead">
+                  <h2>Stress test · not demand</h2>
+                  <span className="muted">Dec 6</span>
+                </div>
+                <p className="sub">
+                  {stress.wallets} testers deliberately bought far above the model to break thin pools: {stress.buys} buys,{" "}
+                  {usd(stress.paidIn)}. It found real pricing gaps, and it's why some rungs are tagged overpriced. These trades are real and
+                  on-chain, but they aren't anyone buying protection, so they're kept out of the numbers above.
+                </p>
+              </section>
+            )}
+          </>
+        )}
 
         <section className="card">
           <div className="cardhead">
             <h2>Latest activity</h2>
-            {stats?.last_trade_ts && <span className="muted">last trade {ago(stats.last_trade_ts)}</span>}
+            {lastTs && <span className="muted">last trade {ago(lastTs)}</span>}
           </div>
           {!loaded ? (
             <p className="muted">Loading trades from the indexer…</p>
@@ -102,13 +155,16 @@ export function StatsView() {
                   </tr>
                 </thead>
                 <tbody>
-                  {trades.map((t) => {
+                  {trades.slice(0, 50).map((t) => {
                     const m = markets.get(t.market_pda);
                     return (
                       <tr key={t.signature}>
                         <td className="muted">{ago(t.ts)}</td>
                         <td>{m ? marketLabel(m) : short(t.market_pda)}</td>
-                        <td>{t.kind === "buy" ? `buy ${t.side?.toUpperCase() ?? ""}` : t.kind === "sell" ? `sell ${t.side?.toUpperCase() ?? ""}` : "claim"}</td>
+                        <td>
+                          {t.kind === "buy" ? `buy ${t.side?.toUpperCase() ?? ""}` : t.kind === "sell" ? `sell ${t.side?.toUpperCase() ?? ""}` : "claim"}
+                          {isStress(t) && <span className="tag">stress test</span>}
+                        </td>
                         <td>{usd(t.usdc)}</td>
                         <td>{t.shares.toFixed(2)}</td>
                         <td>
