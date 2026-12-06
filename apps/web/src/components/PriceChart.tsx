@@ -85,7 +85,7 @@ export function PriceChart(props: {
           disabled={!r.buyable}
           title={r.touched ? "Touched: pays at expiry" : "Cover against this barrier"}
         >
-          ${r.row.barrier.toFixed(2)} <b>{r.poolPrice != null ? `${Math.round(r.poolPrice * 100)}%` : "—"}</b>
+          ${r.row.barrier.toFixed(2)} <b>{r.touched ? "hit" : r.poolPrice != null ? `${Math.round(r.poolPrice * 100)}%` : "—"}</b>
         </button>
       ))}
       {liq && inRange(liq) && (

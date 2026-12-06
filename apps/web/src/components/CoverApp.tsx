@@ -95,6 +95,19 @@ export function CoverApp() {
   const position: Position = { asset: "SOL", side, entryPrice: entry, leverage, collateralUsd: collateral };
   const rec = useMemo(() => (entry > 0 ? recommend(position, rungs, imported?.liquidation) : null), [entry, side, leverage, collateral, rungs, imported]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Until the user moves the slider, open on the highest leverage up to 10×
+  // that the live ladder can cover. When spot drifts away from the day's
+  // ladder, a 10× liquidation can sit closer than every barrier, and the
+  // ticket would open on "you'd be liquidated first".
+  const [levPicked, setLevPicked] = useState(false);
+  useEffect(() => {
+    if (levPicked || imported || !(entry > 0) || !rungs.length) return;
+    const fits = (lev: number) => recommend({ ...position, leverage: lev }, rungs).kind !== "too-close";
+    let lev = 10;
+    while (lev > 2 && !fits(lev)) lev--;
+    if (lev !== leverage) setLeverage(lev);
+  }, [levPicked, imported, entry, side, collateral, rungs]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const wantDir = side === "long" ? "down" : "up";
   const manual = picked ? listed.find((r) => r.row.market_pda === picked && r.buyable && r.row.direction === wantDir) ?? null : null;
   const chosen: Rung | null = manual ?? (rec?.kind === "rung" ? rec.rung : null);
@@ -165,6 +178,7 @@ export function CoverApp() {
     setSide(p.side);
     setEntryText(p.entry.toFixed(2));
     setCollateralText(String(Math.max(1, Math.round(loss))));
+    setLevPicked(true);
     setLeverage(Math.min(50, Math.max(2, Math.round(p.notionalUsd / Math.max(loss, 1)))));
     setPicked(null);
     setNotice(null);
@@ -350,7 +364,7 @@ export function CoverApp() {
                 max={50}
                 value={leverage}
                 aria-valuetext={`${leverage} times`}
-                onChange={(e) => (setLeverage(Number(e.target.value)), clearImport())}
+                onChange={(e) => (setLevPicked(true), setLeverage(Number(e.target.value)), clearImport())}
               />
             </div>
 
@@ -637,12 +651,12 @@ function Ladder(props: {
             )}
           </span>
         </div>
-        <div className="rbar" title="Model chance SOL touches this barrier before expiry">
-          <i style={{ width: `${Math.min(100, (r.fairPrice ?? 0) * 100)}%` }} />
-          <span>{r.fairPrice != null ? pct(r.fairPrice) : "—"}</span>
+        <div className="rbar" title={r.touched ? "Touched: YES pays $1 at expiry" : "Model chance SOL touches this barrier before expiry"}>
+          <i style={{ width: `${r.touched ? 100 : Math.min(100, (r.fairPrice ?? 0) * 100)}%` }} />
+          <span>{r.touched ? "hit" : r.fairPrice != null ? pct(r.fairPrice) : "—"}</span>
         </div>
-        <div className="rm muted" title="What the pm-AMM pool charges right now">
-          pool {r.poolPrice != null ? pct(r.poolPrice) : "—"}
+        <div className="rm muted" title={r.touched ? "Closed to new buys after the touch" : "What the pm-AMM pool charges right now"}>
+          {r.touched ? "closed" : `pool ${r.poolPrice != null ? pct(r.poolPrice) : "—"}`}
         </div>
         <div className="ra">
           {r.touched ? (
