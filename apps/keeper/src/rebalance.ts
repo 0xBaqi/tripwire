@@ -74,6 +74,9 @@ async function main() {
   if (budget < runCap / 3) console.log(`::warning::rebalance budget low (${budget.toFixed(2)} mUSDC): pools can drift from the model`);
   console.log(`rebalance: ${live.length} rungs, balance ${bal?.value.uiAmount ?? 0}, budget ${budget.toFixed(2)}${dry ? " (dry run)" : ""}`);
 
+  // Plan every rung first, then trade the worst-priced first: in barrier order
+  // the run cap went to pools a cent off the model while others sat 80¢ off.
+  const todo: { m: (typeof live)[number]; acct: MarketAccount; plan: NonNullable<ReturnType<typeof planRebalance>>; tag: string; gap: number }[] = [];
   const byAsset = new Map<string, Awaited<ReturnType<typeof latestSample>>>();
   for (const m of live) {
     if (!byAsset.has(m.asset)) byAsset.set(m.asset, await latestSample(m.asset));
@@ -98,6 +101,11 @@ async function main() {
       console.log(`ok   ${tag}`);
       continue;
     }
+    todo.push({ m, acct, plan, tag, gap: Math.abs(st.price - fair) });
+  }
+
+  todo.sort((a, b) => b.gap - a.gap);
+  for (const { m, acct, plan, tag } of todo) {
     const cap = Math.min(poolCap, budget);
     if (cap < MIN_TRADE) {
       console.log(`skip ${tag}: budget spent`);
