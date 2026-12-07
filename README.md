@@ -21,7 +21,7 @@ Set a tripwire at your liquidation price. If SOL touches it before expiry, your 
   <sub>Solana Foundation <i>Perps and Prediction Markets</i> hackathon, December 2026 · pm-AMM by PREDICT bounty</sub>
 </p>
 
-> **Devnet, test money.** Every market trades mock USDC on Solana devnet, and opening the app gives you a funded play wallet. pm-AMM runs the same program on mainnet with real USDC; Tripwire's network is a single setting (see [Mainnet](#mainnet)).
+> **Devnet, test money.** Every market trades mock USDC on Solana devnet, and opening the app gives you a funded play wallet. pm-AMM runs the same program on mainnet with real USDC; Tripwire's network is a single setting (see [Mainnet-ready](#mainnet-ready)).
 
 <p align="center">
   <img src="docs/img/demo.gif" width="860" alt="Demo: an 8x SOL long liquidates at $64.81; Tripwire picks the $65.56 barrier and covers $25 for $0.52" />
@@ -53,6 +53,8 @@ If you hold a SOL long that liquidates near $65.56, buying **YES** pays you exac
 |---|---|
 | Long or short, entry, leverage, collateral (or **import a live Phoenix position**) | Your liquidation price, the barrier that triggers before it, the premium, and your net result both ways: *touched and liquidated* vs *never touched* |
 
+Already trade on [Phoenix](https://phoenix.trade)? Paste your wallet and Tripwire reads your live position and fills the ticket with Phoenix's own liquidation price.
+
 Tripwire does **not** stop liquidation. It pays you when liquidation-level prices happen.
 
 ## Screenshots
@@ -82,6 +84,43 @@ Tripwire does **not** stop liquidation. It pays you when liquidation-level price
 5. See every trade on **[/stats](https://tripwire.baronal.xyz/stats)** and every settlement decision on **[/evidence](https://tripwire.baronal.xyz/evidence)**.
 
 Prefer your own wallet? **Connect wallet** works with Phantom, Solflare, Backpack and any wallet-standard wallet. Switch it to **devnet** first (Phantom: Settings → Developer Settings → Testnet Mode). A connected devnet wallet gets the same faucet and fee top-up.
+
+## Settlement, proven on-chain
+
+The full loop has run on devnet with real outcomes on both sides:
+
+- **Dec 2:** all 9 markets resolved **NO** (SOL never reached a barrier).
+- **Dec 3:** SOL fell to about $62.44. **SOL ≤ $68.78** and **SOL ≤ $65.16** resolved **YES** ([resolve](https://solscan.io/tx/8YsGEmE6P21pjM3bEERZUjAhz935d297KXkPqrm5Q4ozpf8mPdXwbazLCQAjnCB7Rke67oqQrRTrbGU4rmoZ7vN?cluster=devnet), [resolve](https://solscan.io/tx/5ihKi2MvZybAQutYUgaQ9ULpxdJuGNNc7QcDH3CDwvvqmtHxEwCE778r8DUwMBXxktCt85tdu9ZMmsxnsm78LzHz?cluster=devnet)); the other four resolved NO.
+- **Payouts:** the keeper, which held YES from market making, claimed **$266.78** on $68.78 ([claim](https://solscan.io/tx/3bBTE7k8YbUmtUR2amL5Ki1N9gmpc19LnVv7eAvB2ynx3Ne18M2jinJzpQSqC38zsMyDKTLwYQVELz1MVXwM8xb8?cluster=devnet)) and **$305.61** on $65.16 ([claim](https://solscan.io/tx/2Qe65TjMLcYzZzQVtsoxAAWPU94AgfjkvhBp9pgjeW9e9ybbKXrM8y34GFTYhFa5cAr3bhookXQjNimc89A3uNCy?cluster=devnet)). Those are our own wallet, so they prove the claim path but not an outside payout.
+- **Outside payout:** an outside trader bought 286.99 YES on $68.78 for $54.87 and claimed **$286.99** from his own wallet on Dec 4, with no help from the keeper ([claim](https://solscan.io/tx/5pFAgFxD4iT5aopay29EsjWqPD6KQ44K3T6MtPNmTtfQ4Zr93qDwtYtNabN15UaAL9pb9LpktrtUpCX84K8S9qck?cluster=devnet)). Net **+$232.12**.
+- **Dec 4, close on touch:** SOL touched **$64.98** at 14:39 UTC. The keeper withdrew its liquidity ([withdraw](https://solscan.io/tx/628P5ShCo7SQ48nvkzFfg6xQH5t1QX1GgqvVV6yq1H3ETmYh496W79bYcAsU8F7PUxRkueHDDZRhZpdkoo7qZwhZ?cluster=devnet)), which closes the pool to new buys, redeemed its matched pairs ([redeem](https://solscan.io/tx/J5VCd6bCRVCG1Rmi1rD2zEE3dfoPNL2vnYSuyhPgLY93hBVpkMnXXEbd8P3TVBc4qbvgBCJxZCXU3BS9ScRmGZk?cluster=devnet)), and the market resolved YES at 16:00.
+- **Dec 6, held then resolved by hand:** the Coinbase cross-check showed a $62.00 high at 12:42 UTC, inside the 0.1% tolerance of **SOL ≥ $62.06**, but no Pyth sample reached it (Pyth's high was $61.9986 across 1,428 samples). The keeper held the market instead of settling it. We reviewed it the next day and resolved it **NO** by Pyth, as the rule says, with the reason written into its evidence record ([resolve](https://solscan.io/tx/3fM3YsngHGiUWcdJ6rDCUZrs8xEH4FAZSAoHLFzTryqQ8H1onCgzuahc1UHLNQdjtK3ExrvzYZrbULM86WhAQSRk?cluster=devnet)). One of the stress testers held YES on it, so the manual call went against an outside wallet.
+
+Every decision, with its Pyth print, samples checked and transactions, is on [/evidence](https://tripwire.baronal.xyz/evidence).
+
+## Early users
+
+Six outside wallets have traded so far, all on devnet with test money: four bought cover for themselves, and two ran the Dec 6 stress test. What they did shaped the build:
+
+- **Cover that paid.** One trader bought 286.99 YES on SOL ≤ $68.78 for $54.87. SOL touched it at 05:30 UTC on Dec 3, and he claimed $286.99 himself. He also bought cover on SOL ≥ $79.64, which expired worthless, so his record has a real loss in it too.
+- **Overpriced cover.** Another bought deep cover on SOL ≤ $58.14 twice. The second buy paid about 29¢ per $1 on a barrier the model put near 0%, because the keeper had run out of budget and the pool had drifted. That led to the keeper's auto top-up, the low-budget warning and the ladder's "overpriced" tag.
+- **Cover sold too early.** A third bought 186.23 YES on SOL ≤ $64.98 and sold it 40 minutes later for about what he paid. SOL touched that barrier at 14:39 the same day and it resolved YES. Cover only pays if it's still held at expiry.
+- **Pools pushed on purpose.** On Dec 6 two testers bought large size into thin pools to see what happens. One walked YES on SOL ≤ $51.27 from 8¢ to 64¢; another paid 95¢ for SOL ≥ $62.06 with SOL near $58.9, against a model price near 47%. The app flagged the pools as overpriced but didn't stop the buys. It also showed the keeper spending its rebalance budget in the wrong order: it went to pools a cent or two off the model before the ones 80¢ off. It now rebalances the worst-priced pools first.
+- **Asked for a barrier the ladder didn't have.** On Dec 7 a new wallet requested cover at SOL ≤ $57 through the app, then bought $11.14 of YES on SOL ≤ $59 while it waited. The 16:10 UTC ladder listed a $57 market for it the same day. His $59 cover expired NO, so far this is a request and a small loss, not a payout.
+- **What testers said.** Most said they understood the concept and that it works. Opening and closing a long or short was easy. Testers who don't trade perps found the app harder to find their way around, since it assumes you know what a liquidation price is. One tester liked that his payout landed straight in his balance when he claimed. Another suggested moving the navigation bar to the bottom of the screen on mobile.
+- **"How does this make money?"** A tester asked it directly and argued that a 1% creator fee can't outweigh what the pools lose to smart traders. That question rewrote [How Tripwire makes money](#how-tripwire-makes-money) around the underwriting side, with the real numbers.
+
+## Traction
+
+Live numbers, indexed from the chain: **[tripwire.baronal.xyz/stats](https://tripwire.baronal.xyz/stats)**.
+
+As of Dec 7: **40 markets resolved** (32 NO, 8 YES; one of them held and resolved by hand). **4 outside buyers** paid **$140.26** for cover in 6 buys and got back **$326.99**. The Dec 6 stress test (2 wallets, 11 buys, $834.07) is counted separately. Our own wallets (keeper, gas sponsor, test and demo wallets) are listed in [`apps/keeper/src/index-trades.ts`](apps/keeper/src/index-trades.ts) and excluded from every number.
+
+## Mainnet-ready
+
+Going to mainnet needs no new code. pm-AMM's program ID is the same on mainnet, and Tripwire switches with one setting (`NEXT_PUBLIC_CLUSTER=mainnet` selects the mainnet RPC and real USDC mint). Every flow judges can try on devnet (ticket, Phoenix import, cover, close on touch, resolution with evidence, claim) runs unchanged. On mainnet the play wallet is refused by design, so only connected wallets trade.
+
+What launch needs is capital and a premium policy, not more code: about 4,300 USDC of seed per daily ladder, pricing above the model (see [How Tripwire makes money](#how-tripwire-makes-money)), and an answer from PREDICT on early resolution so a touch can pay before 16:00 UTC.
 
 ## Features
 
@@ -187,7 +226,7 @@ More, including the design decisions: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.m
 
 ## How Tripwire makes money
 
-On devnet it makes nothing: every trade uses test money. On mainnet Tripwire plays two roles, and they earn very differently.
+On mainnet Tripwire plays two roles, and they earn very differently. (On devnet every trade uses test money, so nothing here is revenue yet.)
 
 - **Market creator: 1% of volume.** pm-AMM charges 2% on the USDC side of every swap, half to PREDICT's DAO and half to the market's creator. Tripwire's keeper creates every market, so it earns 1% of all cover bought or sold, in USDC, whoever wins.
 - **Underwriter: the premium.** The keeper is also the only liquidity provider, and the LP gets none of that fee. Its only income is the gap between what cover sells for and what it pays out. Priced exactly at the model, that gap is zero on average, and negative against traders who know more than the model.
@@ -218,41 +257,6 @@ Stated plainly, because they matter:
 - **SOL only**, one daily expiry. ETH and BTC were cut to keep liquidity concentrated.
 - **The keeper is the only market maker.** It pulls pools back toward the model every 10 minutes, within caps, and tops itself up from the devnet faucet. When the model is wrong it loses money, and on Dec 3 it ran out of trading budget for about seven hours: pools drifted far from the model and one outside buyer paid around 29¢ per $1 on a barrier the model put near 0%. The auto top-up and a low-budget warning came out of that. The ladder now tags any rung that's overpriced or too thin for your size.
 - **Web security trade-offs.** CSP, X-Frame-Options, Referrer-Policy, nosniff and Permissions-Policy are set. The CSP still allows inline scripts, because Next.js inlines its bootstrap scripts and a nonce-based policy would make every page server-rendered. It also allows any https/wss host for connections, because the RPC URL is configurable and web3.js confirms transactions over a websocket to it. `Access-Control-Allow-Origin: *` comes from Vercel's static hosting and exposes nothing: the site has no cookies or logins. The play wallet's key lives in browser storage, which is acceptable only because it holds devnet test money.
-
-## Settlement, proven on-chain
-
-The full loop has run on devnet with real outcomes on both sides:
-
-- **Dec 2:** all 9 markets resolved **NO** (SOL never reached a barrier).
-- **Dec 3:** SOL fell to about $62.44. **SOL ≤ $68.78** and **SOL ≤ $65.16** resolved **YES** ([resolve](https://solscan.io/tx/8YsGEmE6P21pjM3bEERZUjAhz935d297KXkPqrm5Q4ozpf8mPdXwbazLCQAjnCB7Rke67oqQrRTrbGU4rmoZ7vN?cluster=devnet), [resolve](https://solscan.io/tx/5ihKi2MvZybAQutYUgaQ9ULpxdJuGNNc7QcDH3CDwvvqmtHxEwCE778r8DUwMBXxktCt85tdu9ZMmsxnsm78LzHz?cluster=devnet)); the other four resolved NO.
-- **Payouts:** the keeper, which held YES from market making, claimed **$266.78** on $68.78 ([claim](https://solscan.io/tx/3bBTE7k8YbUmtUR2amL5Ki1N9gmpc19LnVv7eAvB2ynx3Ne18M2jinJzpQSqC38zsMyDKTLwYQVELz1MVXwM8xb8?cluster=devnet)) and **$305.61** on $65.16 ([claim](https://solscan.io/tx/2Qe65TjMLcYzZzQVtsoxAAWPU94AgfjkvhBp9pgjeW9e9ybbKXrM8y34GFTYhFa5cAr3bhookXQjNimc89A3uNCy?cluster=devnet)). Those are our own wallet, so they prove the claim path but not an outside payout.
-- **Outside payout:** an outside trader bought 286.99 YES on $68.78 for $54.87 and claimed **$286.99** from his own wallet on Dec 4, with no help from the keeper ([claim](https://solscan.io/tx/5pFAgFxD4iT5aopay29EsjWqPD6KQ44K3T6MtPNmTtfQ4Zr93qDwtYtNabN15UaAL9pb9LpktrtUpCX84K8S9qck?cluster=devnet)). Net **+$232.12**.
-- **Dec 4, close on touch:** SOL touched **$64.98** at 14:39 UTC. The keeper withdrew its liquidity ([withdraw](https://solscan.io/tx/628P5ShCo7SQ48nvkzFfg6xQH5t1QX1GgqvVV6yq1H3ETmYh496W79bYcAsU8F7PUxRkueHDDZRhZpdkoo7qZwhZ?cluster=devnet)), which closes the pool to new buys, redeemed its matched pairs ([redeem](https://solscan.io/tx/J5VCd6bCRVCG1Rmi1rD2zEE3dfoPNL2vnYSuyhPgLY93hBVpkMnXXEbd8P3TVBc4qbvgBCJxZCXU3BS9ScRmGZk?cluster=devnet)), and the market resolved YES at 16:00.
-- **Dec 6, held then resolved by hand:** the Coinbase cross-check showed a $62.00 high at 12:42 UTC, inside the 0.1% tolerance of **SOL ≥ $62.06**, but no Pyth sample reached it (Pyth's high was $61.9986 across 1,428 samples). The keeper held the market instead of settling it. We reviewed it the next day and resolved it **NO** by Pyth, as the rule says, with the reason written into its evidence record ([resolve](https://solscan.io/tx/3fM3YsngHGiUWcdJ6rDCUZrs8xEH4FAZSAoHLFzTryqQ8H1onCgzuahc1UHLNQdjtK3ExrvzYZrbULM86WhAQSRk?cluster=devnet)). One of the stress testers held YES on it, so the manual call went against an outside wallet.
-
-Every decision, with its Pyth print, samples checked and transactions, is on [/evidence](https://tripwire.baronal.xyz/evidence).
-
-## Early users
-
-Six outside wallets have traded so far, all on devnet with test money: four bought cover for themselves, and two ran the Dec 6 stress test. What they did shaped the build:
-
-- **Cover that paid.** One trader bought 286.99 YES on SOL ≤ $68.78 for $54.87. SOL touched it at 05:30 UTC on Dec 3, and he claimed $286.99 himself. He also bought cover on SOL ≥ $79.64, which expired worthless, so his record has a real loss in it too.
-- **Overpriced cover.** Another bought deep cover on SOL ≤ $58.14 twice. The second buy paid about 29¢ per $1 on a barrier the model put near 0%, because the keeper had run out of budget and the pool had drifted. That led to the keeper's auto top-up, the low-budget warning and the ladder's "overpriced" tag.
-- **Cover sold too early.** A third bought 186.23 YES on SOL ≤ $64.98 and sold it 40 minutes later for about what he paid. SOL touched that barrier at 14:39 the same day and it resolved YES. Cover only pays if it's still held at expiry.
-- **Pools pushed on purpose.** On Dec 6 two testers bought large size into thin pools to see what happens. One walked YES on SOL ≤ $51.27 from 8¢ to 64¢; another paid 95¢ for SOL ≥ $62.06 with SOL near $58.9, against a model price near 47%. The app flagged the pools as overpriced but didn't stop the buys. It also showed the keeper spending its rebalance budget in the wrong order: it went to pools a cent or two off the model before the ones 80¢ off. It now rebalances the worst-priced pools first.
-- **Asked for a barrier the ladder didn't have.** On Dec 7 a new wallet requested cover at SOL ≤ $57 through the app, then bought $11.14 of YES on SOL ≤ $59 while it waited. The 16:10 UTC ladder listed a $57 market for it the same day. His $59 cover expired NO, so far this is a request and a small loss, not a payout.
-- **What testers said.** Most said they understood the concept and that it works. Opening and closing a long or short was easy. Testers who don't trade perps found the app harder to find their way around, since it assumes you know what a liquidation price is. One tester liked that his payout landed straight in his balance when he claimed. Another suggested moving the navigation bar to the bottom of the screen on mobile.
-- **"How does this make money?"** A tester asked it directly and argued that a 1% creator fee can't outweigh what the pools lose to smart traders. That question rewrote [How Tripwire makes money](#how-tripwire-makes-money) around the underwriting side, with the real numbers.
-
-## Traction
-
-Live numbers, indexed from the chain: **[tripwire.baronal.xyz/stats](https://tripwire.baronal.xyz/stats)**.
-
-As of Dec 7: **40 markets resolved** (32 NO, 8 YES; one of them held and resolved by hand). **4 outside buyers** paid **$140.26** for cover in 6 buys and got back **$326.99**. The Dec 6 stress test (2 wallets, 11 buys, $834.07) is counted separately. Our own wallets (keeper, gas sponsor, test and demo wallets) are listed in [`apps/keeper/src/index-trades.ts`](apps/keeper/src/index-trades.ts) and excluded from every number.
-
-## Mainnet
-
-pm-AMM's program ID is the same on mainnet. Tripwire switches with one setting (`NEXT_PUBLIC_CLUSTER=mainnet` selects the mainnet RPC and real USDC mint). On mainnet the play wallet is refused by design, so only connected wallets can trade. Going live waits on two things: an answer from PREDICT on early resolution, and deeper pools.
 
 ## Run it locally
 
