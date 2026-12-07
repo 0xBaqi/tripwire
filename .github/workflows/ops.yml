@@ -23,11 +23,11 @@ jobs:
       KEEPER_SECRET_KEY: ${{ secrets.KEEPER_SECRET_KEY }}
       SPONSOR_PUBKEY: HJBsdbcqeEmv5vxcjU4SWJf5EpQCvxwVfkqEHQj3xthe
       # Task for this push: force-resolve | fund-sponsor
-      TASK: force-resolve
-      FORCE: "HmNgKuE6yqHZdmveYpCk9zQaZa3LbyKaqQCHUBfh16q8:no"
-      REASON: "No source printed the barrier. Pyth high in the window was 61.9986 (1,428 samples, no gap over the limit); the Coinbase 1-minute high was 62.00 at 12:42 UTC, inside the 0.1% hold tolerance but still below 62.06. Pyth settles per docs/RESOLUTION.md, so NO."
+      TASK: fund-sponsor
+      FORCE: ""
+      REASON: ""
       FUND_SOL: "0"
-      FUND_USDC: "0"
+      FUND_USDC: "1000"
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
