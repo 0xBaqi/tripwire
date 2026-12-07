@@ -228,23 +228,27 @@ The full loop has run on devnet with real outcomes on both sides:
 - **Payouts:** the keeper, which held YES from market making, claimed **$266.78** on $68.78 ([claim](https://solscan.io/tx/3bBTE7k8YbUmtUR2amL5Ki1N9gmpc19LnVv7eAvB2ynx3Ne18M2jinJzpQSqC38zsMyDKTLwYQVELz1MVXwM8xb8?cluster=devnet)) and **$305.61** on $65.16 ([claim](https://solscan.io/tx/2Qe65TjMLcYzZzQVtsoxAAWPU94AgfjkvhBp9pgjeW9e9ybbKXrM8y34GFTYhFa5cAr3bhookXQjNimc89A3uNCy?cluster=devnet)). Those are our own wallet, so they prove the claim path but not an outside payout.
 - **Outside payout:** an outside trader bought 286.99 YES on $68.78 for $54.87 and claimed **$286.99** from his own wallet on Dec 4, with no help from the keeper ([claim](https://solscan.io/tx/5pFAgFxD4iT5aopay29EsjWqPD6KQ44K3T6MtPNmTtfQ4Zr93qDwtYtNabN15UaAL9pb9LpktrtUpCX84K8S9qck?cluster=devnet)). Net **+$232.12**.
 - **Dec 4, close on touch:** SOL touched **$64.98** at 14:39 UTC. The keeper withdrew its liquidity ([withdraw](https://solscan.io/tx/628P5ShCo7SQ48nvkzFfg6xQH5t1QX1GgqvVV6yq1H3ETmYh496W79bYcAsU8F7PUxRkueHDDZRhZpdkoo7qZwhZ?cluster=devnet)), which closes the pool to new buys, redeemed its matched pairs ([redeem](https://solscan.io/tx/J5VCd6bCRVCG1Rmi1rD2zEE3dfoPNL2vnYSuyhPgLY93hBVpkMnXXEbd8P3TVBc4qbvgBCJxZCXU3BS9ScRmGZk?cluster=devnet)), and the market resolved YES at 16:00.
+- **Dec 6, held then resolved by hand:** the Coinbase cross-check showed a $62.00 high at 12:42 UTC, inside the 0.1% tolerance of **SOL ≥ $62.06**, but no Pyth sample reached it (Pyth's high was $61.9986 across 1,428 samples). The keeper held the market instead of settling it. We reviewed it the next day and resolved it **NO** by Pyth, as the rule says, with the reason written into its evidence record ([resolve](https://solscan.io/tx/3fM3YsngHGiUWcdJ6rDCUZrs8xEH4FAZSAoHLFzTryqQ8H1onCgzuahc1UHLNQdjtK3ExrvzYZrbULM86WhAQSRk?cluster=devnet)). One of the stress testers held YES on it, so the manual call went against an outside wallet.
 
 Every decision, with its Pyth print, samples checked and transactions, is on [/evidence](https://tripwire.baronal.xyz/evidence).
 
 ## Early users
 
-Five outside wallets have traded so far, all on devnet with test money: three bought cover for themselves, and two ran the Dec 6 stress test. What they did shaped the build:
+Six outside wallets have traded so far, all on devnet with test money: four bought cover for themselves, and two ran the Dec 6 stress test. What they did shaped the build:
 
 - **Cover that paid.** One trader bought 286.99 YES on SOL ≤ $68.78 for $54.87. SOL touched it at 05:30 UTC on Dec 3, and he claimed $286.99 himself. He also bought cover on SOL ≥ $79.64, which expired worthless, so his record has a real loss in it too.
 - **Overpriced cover.** Another bought deep cover on SOL ≤ $58.14 twice. The second buy paid about 29¢ per $1 on a barrier the model put near 0%, because the keeper had run out of budget and the pool had drifted. That led to the keeper's auto top-up, the low-budget warning and the ladder's "overpriced" tag.
 - **Cover sold too early.** A third bought 186.23 YES on SOL ≤ $64.98 and sold it 40 minutes later for about what he paid. SOL touched that barrier at 14:39 the same day and it resolved YES. Cover only pays if it's still held at expiry.
 - **Pools pushed on purpose.** On Dec 6 two testers bought large size into thin pools to see what happens. One walked YES on SOL ≤ $51.27 from 8¢ to 64¢; another paid 95¢ for SOL ≥ $62.06 with SOL near $58.9, against a model price near 47%. The app flagged the pools as overpriced but didn't stop the buys. It also showed the keeper spending its rebalance budget in the wrong order: it went to pools a cent or two off the model before the ones 80¢ off. It now rebalances the worst-priced pools first.
+- **Asked for a barrier the ladder didn't have.** On Dec 7 a new wallet requested cover at SOL ≤ $57 through the app, then bought $11.14 of YES on SOL ≤ $59 while it waited. The 16:10 UTC ladder listed a $57 market for it the same day. His $59 cover expired NO, so far this is a request and a small loss, not a payout.
 - **What testers said.** Most said they understood the concept and that it works. Opening and closing a long or short was easy. Testers who don't trade perps found the app harder to find their way around, since it assumes you know what a liquidation price is. One tester liked that his payout landed straight in his balance when he claimed. Another suggested moving the navigation bar to the bottom of the screen on mobile.
 - **"How does this make money?"** A tester asked it directly and argued that a 1% creator fee can't outweigh what the pools lose to smart traders. That question rewrote [How Tripwire makes money](#how-tripwire-makes-money) around the underwriting side, with the real numbers.
 
 ## Traction
 
-Live numbers, indexed from the chain: **[tripwire.baronal.xyz/stats](https://tripwire.baronal.xyz/stats)**. Our own wallets (keeper, gas sponsor, test and demo wallets) are listed in [`apps/keeper/src/index-trades.ts`](apps/keeper/src/index-trades.ts) and excluded from every number.
+Live numbers, indexed from the chain: **[tripwire.baronal.xyz/stats](https://tripwire.baronal.xyz/stats)**.
+
+As of Dec 7: **40 markets resolved** (32 NO, 8 YES; one of them held and resolved by hand). **4 outside buyers** paid **$140.26** for cover in 6 buys and got back **$326.99**. The Dec 6 stress test (2 wallets, 11 buys, $834.07) is counted separately. Our own wallets (keeper, gas sponsor, test and demo wallets) are listed in [`apps/keeper/src/index-trades.ts`](apps/keeper/src/index-trades.ts) and excluded from every number.
 
 ## Mainnet
 
