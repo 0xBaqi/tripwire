@@ -1,0 +1,46 @@
+name: Ops (one-off)
+
+# One-off keeper tasks run from a push to an ops/** branch, never main.
+# Edit the env block below and push to run again.
+on:
+  push:
+    branches: ["ops/**"]
+
+concurrency:
+  group: keeper
+  cancel-in-progress: false
+
+jobs:
+  ops:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DEVNET_RPC_URL: ${{ secrets.DEVNET_RPC_URL }}
+      PMAMM_PROGRAM_ID: GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y
+      PMAMM_COLLATERAL_MINT: 3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      KEEPER_SECRET_KEY: ${{ secrets.KEEPER_SECRET_KEY }}
+      SPONSOR_PUBKEY: HJBsdbcqeEmv5vxcjU4SWJf5EpQCvxwVfkqEHQj3xthe
+      # Task for this push: force-resolve | fund-sponsor
+      TASK: force-resolve
+      FORCE: "HmNgKuE6yqHZdmveYpCk9zQaZa3LbyKaqQCHUBfh16q8:no"
+      REASON: "No source printed the barrier. Pyth high in the window was 61.9986 (1,428 samples, no gap over the limit); the Coinbase 1-minute high was 62.00 at 12:42 UTC, inside the 0.1% hold tolerance but still below 62.06. Pyth settles per docs/RESOLUTION.md, so NO."
+      FUND_SOL: "0"
+      FUND_USDC: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Run task
+        working-directory: apps/keeper
+        run: |
+          case "$TASK" in
+            force-resolve) pnpm resolve ;;
+            fund-sponsor) pnpm fund-sponsor ;;
+            *) echo "unknown TASK $TASK"; exit 1 ;;
+          esac
