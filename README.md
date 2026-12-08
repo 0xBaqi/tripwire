@@ -114,7 +114,7 @@ Six outside wallets have traded so far, all on devnet with test money: four boug
 
 Live numbers, indexed from the chain: **[tripwire.baronal.xyz/stats](https://tripwire.baronal.xyz/stats)**.
 
-As of Dec 7: **40 markets resolved** (32 NO, 8 YES; one of them held and resolved by hand). **4 outside buyers** paid **$140.26** for cover in 6 buys and got back **$326.99**. The Dec 6 stress test (2 wallets, 11 buys, $834.07) is counted separately. Our own wallets (keeper, gas sponsor, test and demo wallets) are listed in [`apps/keeper/src/index-trades.ts`](apps/keeper/src/index-trades.ts) and excluded from every number.
+As of Dec 7: **40 markets resolved** (32 NO, 8 YES; one of them held and resolved by hand). **4 outside buyers** paid **$140.26** for cover in 6 buys and got back **$326.99**. Stress tests are counted separately: the Dec 6 test (2 wallets, 11 buys, $834.07) and a Dec 7 wallet that bought $703.86 far above the model and sold it the same minute. Our own wallets (keeper, gas sponsor, test and demo wallets) are listed in [`apps/keeper/src/index-trades.ts`](apps/keeper/src/index-trades.ts) and excluded from every number.
 
 ## Mainnet-ready
 

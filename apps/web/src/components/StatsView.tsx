@@ -7,12 +7,15 @@ import { internalTradeCount, recentMarkets, recentTrades, type MarketRow, type T
 import { ago, marketLabel, short, usd } from "./fmt";
 import { SiteFooter, SiteHeader } from "./SiteHeader";
 
-// Dec 6 stress test: two testers deliberately bought far above the model to
-// break the pools. Real trades, but not demand, so they're counted apart.
-const STRESS_WALLETS = new Set(["3wffLoBxZoCTddUFWkguJFyxEQ12VhpUjvyJK4ryJd8B", "EeYCWfS7sH68vo8mAc96CtgpdpgvZeexd39BL5EK1Q9N"]);
-const STRESS_FROM = Date.UTC(2026, 11, 6, 8, 0) / 1000;
-const STRESS_TO = Date.UTC(2026, 11, 6, 10, 0) / 1000;
-const isStress = (t: Trade) => STRESS_WALLETS.has(t.trader) && t.ts >= STRESS_FROM && t.ts < STRESS_TO;
+// Stress tests: wallets that deliberately bought far above the model to break
+// the pools (Dec 6), or bought and sold ~$700 in the same minute (Dec 7). Real
+// trades, but not demand, so they're counted apart. [wallet, from, to] in UTC.
+const STRESS: [string, number, number][] = [
+  ["3wffLoBxZoCTddUFWkguJFyxEQ12VhpUjvyJK4ryJd8B", Date.UTC(2026, 11, 6, 8, 0) / 1000, Date.UTC(2026, 11, 6, 10, 0) / 1000],
+  ["EeYCWfS7sH68vo8mAc96CtgpdpgvZeexd39BL5EK1Q9N", Date.UTC(2026, 11, 6, 8, 0) / 1000, Date.UTC(2026, 11, 6, 10, 0) / 1000],
+  ["Cm5685vXa1VeVTL3Bhcp8vmNecXpjASmsfqQiZtp7CQs", Date.UTC(2026, 11, 7, 19, 0) / 1000, Date.UTC(2026, 11, 8, 0, 0) / 1000],
+];
+const isStress = (t: Trade) => STRESS.some(([w, from, to]) => t.trader === w && t.ts >= from && t.ts < to);
 
 interface Split {
   wallets: number;
@@ -119,10 +122,10 @@ export function StatsView() {
               <section className="card dim">
                 <div className="cardhead">
                   <h2>Stress test · not demand</h2>
-                  <span className="muted">Dec 6</span>
+                  <span className="muted">Dec 6–7</span>
                 </div>
                 <p className="sub">
-                  {stress.wallets} testers deliberately bought far above the model to break thin pools: {stress.buys} buys,{" "}
+                  {stress.wallets} testers deliberately bought far above the model to push thin pools: {stress.buys} buys,{" "}
                   {usd(stress.paidIn)}. It found real pricing gaps, and it's why some rungs are tagged overpriced. These trades are real and
                   on-chain, but they aren't anyone buying protection, so they're kept out of the numbers above.
                 </p>
